@@ -205,16 +205,16 @@ function fresh(){const c={id:crypto.randomUUID(),title:'Yeni sohbet',messages:[]
 function renderHistory(){const el=$('#history');el.innerHTML='';chats.forEach(c=>{const b=document.createElement('button');b.textContent=c.title;b.onclick=()=>{active=c.id;renderChat()};el.append(b)})}
 function renderAssistantText(container,raw){
  container.innerHTML='';
- const lines=String(raw||'').split('\\n');let inCode=false,codeLines=[];
+ const lines=String(raw||'').split('\n');let inCode=false,codeLines=[];
  const addCopyButton=(parent,value)=>{const btn=document.createElement('button');btn.type='button';btn.className='copy-btn';btn.textContent='⧉ Kopyala';btn.onclick=async()=>{try{await navigator.clipboard.writeText(value);btn.textContent='✓ Kopyalandı';setTimeout(()=>btn.textContent='⧉ Kopyala',1400)}catch(_){btn.textContent='Kopyalanamadı'}};parent.append(btn)};
- const flushCode=()=>{const pre=document.createElement('pre');pre.className='answer-code';const code=document.createElement('code');code.textContent=codeLines.join('\\n');pre.append(code);addCopyButton(pre,codeLines.join('\\n'));container.append(pre);codeLines=[]};
+ const flushCode=()=>{const pre=document.createElement('pre');pre.className='answer-code';const code=document.createElement('code');code.textContent=codeLines.join('\n');pre.append(code);addCopyButton(pre,codeLines.join('\n'));container.append(pre);codeLines=[]};
  for(const line of lines){
-  if(/^\\s*```/.test(line)){if(inCode){flushCode();inCode=false}else{inCode=true;codeLines=[]}continue}
+  if(/^\s*```/.test(line)){if(inCode){flushCode();inCode=false}else{inCode=true;codeLines=[]}continue}
   if(inCode){codeLines.push(line);continue}
   const trimmed=line.trim();if(!trimmed){container.append(document.createElement('br'));continue}
-  const heading=/^(?:#{1,3}\\s+)?(.{2,75})$/.exec(trimmed);
-  const isHeading=/^#{1,3}\\s+/.test(trimmed)||(/^[A-ZÇĞİÖŞÜ0-9][A-ZÇĞİÖŞÜ0-9 \\-_]{2,55}:?$/.test(trimmed)&&trimmed.length<58)||(/^[^.!?]{2,48}:$/.test(trimmed)&&!/^https?:/i.test(trimmed));
-  const node=document.createElement(isHeading?'div':'div');node.className=isHeading?'answer-heading':(/^(?:•|[-*] )/.test(trimmed)?'answer-bullet':'answer-paragraph');node.textContent=isHeading?trimmed.replace(/^#{1,3}\\s+/,'').replace(/:$/,''):trimmed.replace(/^(?:[-*] )/,'• ');
+  const heading=/^(?:#{1,3}\s+)?(.{2,75})$/.exec(trimmed);
+  const isHeading=/^#{1,3}\s+/.test(trimmed)||(/^[A-ZÇĞİÖŞÜ0-9][A-ZÇĞİÖŞÜ0-9 \-_]{2,55}:?$/.test(trimmed)&&trimmed.length<58)||(/^[^.!?]{2,48}:$/.test(trimmed)&&!/^https?:/i.test(trimmed));
+  const node=document.createElement(isHeading?'div':'div');node.className=isHeading?'answer-heading':(/^(?:•|[-*] )/.test(trimmed)?'answer-bullet':'answer-paragraph');node.textContent=isHeading?trimmed.replace(/^#{1,3}\s+/,'').replace(/:$/,''):trimmed.replace(/^(?:[-*] )/,'• ');
   container.append(node);
  }
  if(inCode)flushCode();
