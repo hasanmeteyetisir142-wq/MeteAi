@@ -48,7 +48,7 @@ const IMAGE_API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/images/ge
 const $=s=>document.querySelector(s);let chats=[],active=null,busy=false,pendingAttachments=[];const imageMemory=new Map();
 function getPreviousImage(id){return imageMemory.get(id)||sessionStorage.getItem('meteai_image_'+id)||null}
 function setPreviousImage(id,data){imageMemory.set(id,data);try{sessionStorage.setItem('meteai_image_'+id,data)}catch(_){}}
-async function imageToReferenceDataUrl(blob){const bitmap=await createImageBitmap(blob);const scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();return canvas.toDataURL('image/jpeg',0.82)}
+async function imageToReferenceDataUrl(blob){const bitmap=await createImageBitmap(blob);/* FLUX.2 klein-4b requires every reference image to be smaller than 512x512. */const scale=Math.min(1,480/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();return canvas.toDataURL('image/jpeg',0.82)}
 
 function renderAttachments(){
  const el=$('#attachmentList');el.innerHTML='';
@@ -150,7 +150,7 @@ function findLockedSubject(text){
 async function generateImage(prompt, key, bubble, chat, forcedAction=null){
   const previousImage=getPreviousImage(chat.id);
   const action=forcedAction || await classifyImageAction(prompt,key,!!previousImage);
-  chat.lastImageTask={prompt,action};
+  chat.lastImageTask={prompt,action};persist();
   bubble.textContent=action==='edit'?'Önceki görsel korunarak düzenleme hazırlanıyor…':'Yeni görsel hazırlanıyor…';
   let imagePrompt=prompt;
   const lockedSubject=findLockedSubject(prompt);
