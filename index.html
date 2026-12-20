@@ -33,6 +33,7 @@ Kullanıcı bir görsel oluşturulmasını, çizilmesini veya üretilmesini iste
 Bu arayüzde görsel üretimi, sohbet modelinden ayrı API üzerinden yapılır. Kullanıcı görsel istediğinde arayüzdeki Görsel modunu kullanmasını sağla; görsel üretimini sohbet yanıtıyla taklit etme.
 Görselin gerçekten üretildiğini yalnızca API başarılı bir resim dosyası döndürdüğünde söyle.
 Görsel API'si hata verirse kullanıcıya gerçek hata mesajını bildir; stok görsel veya başka site önermeye çalışma.
+Görsel isteği için asla sahte URL, OpenAI bağlantısı, API adresi, Markdown görsel bağlantısı veya kod üretme. Görsel yalnızca arayüzün gerçek görsel üretim API'si üzerinden oluşturulur. Kullanıcı "anime şeklinde biber yap", "biber çiz", "3D kedi yap" gibi doğal veya eksik ifadeler kullandığında da bunu görsel isteği olarak anla.
 
 OYUN VE DOSYA
 Kullanıcı oyun istediğinde yalnızca kod döküp işi bitmiş gibi sunma.
@@ -95,9 +96,13 @@ function newChat(){fresh()}$('#newChat').onclick=newChat;$('#mobileNew').onclick
 $('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text)return;const key=sessionStorage.getItem('meteai_key');if(!key){keyDialog();return}if(!active)fresh();const c=current();c.messages.push({role:'user',content:text});if(c.messages.length===1)c.title=text.slice(0,34);$('#welcome').style.display='none';add('user',text);$('#prompt').value='';persist();busy=true;$('#send').disabled=true;const waiting=add('assistant','MeteAI düşünüyor…');
 try{
 const lowerText=text.toLocaleLowerCase('tr-TR');
-const hasImageWord=['görsel','resim','fotoğraf','image','picture'].some(word=>lowerText.includes(word));
-const hasCreateWord=['oluştur','üret','yap','çiz','generate','create','draw'].some(word=>lowerText.includes(word));
-if(imageMode || (hasImageWord && hasCreateWord)){
+const hasImageWord=['görsel','resim','fotoğraf','image','picture','çizim','resmini','fotoğrafını'].some(word=>lowerText.includes(word));
+const hasCreateWord=['oluştur','üret','yap','çiz','resmet','generate','create','draw','istiyorum'].some(word=>lowerText.includes(word));
+const hasVisualStyle=['anime','manga','çizgi film','karikatür','3d','3 boyutlu','pixel art','illüstrasyon','illustration','suluboya','yağlı boya','gerçekçi','fotogerçekçi'].some(word=>lowerText.includes(word));
+const visualSubject=['biber','patates','kedi','köpek','ejderha','karakter','robot','araba','insan','canavar','çiçek','manzara','gezegen','uzaylı','tavşan','kuş'].some(word=>lowerText.includes(word));
+const visualVerb=/\b(yap|yapabilir misin|çiz|resmet|oluştur|üret|istiyorum|göster)\b/i.test(lowerText);
+const isVisualRequest=hasImageWord || (hasVisualStyle && (visualSubject || visualVerb)) || (visualSubject && visualVerb);
+if(imageMode || (isVisualRequest && (hasCreateWord || hasImageWord || hasVisualStyle))){
   const imagePrompt=text
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[:：-]?\s*/i,'')
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:oluştur|üret|yap|çiz)\s*(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*[:：-]?\s*/i,'')
