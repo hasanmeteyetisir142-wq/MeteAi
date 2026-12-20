@@ -113,7 +113,7 @@ async function classifyImageAction(prompt,key,hasPrevious){
   if(/\b(yeni|başka|farklı|sıfırdan)\b.*\b(görsel|resim|fotoğraf|çiz|oluştur|üret|yap)\b/i.test(prompt))return "create";
   // Önceki görsel varken kısa devam komutları yeni görsel değil, düzenlemedir.
   if(/^\s*(?:biraz\s+)?(?:daha|azıcık\s+daha)\s+[\p{L}ıİğĞüÜşŞöÖçÇ\s-]{2,45}[.!?]*\s*$/iu.test(prompt))return "edit";
-  if(/\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült|arka planını değiştir|daha resmi|daha sevimli|daha gerçekçi|daha komik|daha renkli|daha sade)\b/i.test(prompt) || /\b(bunu|şunu|ona|önceki|aynı)\b.*\b(yap|et|çevir|dönüştür|göster)\b/i.test(prompt))return "edit";
+  if(/\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült|arka planını değiştir|daha resmi|daha sevimli|daha gerçekçi|daha komik|daha renkli|daha sade|yesin|yemiş olsun|ağzında olsun|yüzen olsun|yüzüyor olsun|uçan değil|yüzen değil|dalga ekle|üst bakış|yakın çekim|uzaktan çekim)\b/i.test(prompt) || /\b(bunu|şunu|ona|önceki|aynı)\b.*\b(yap|et|çevir|dönüştür|göster)\b/i.test(prompt))return "edit";
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
       messages:[
@@ -151,8 +151,8 @@ async function generateImage(prompt, key, bubble, chat){
   const lockedSubject=findLockedSubject(prompt);
   try{
     const director=action==='edit'
-      ? "You are editing an existing image. Write a precise English image-edit instruction. Preserve the exact same main subject, identity, composition, camera angle, style, lighting, background, and ALL details already present. Apply ONLY the change requested by the user. Do not remove or alter previous additions. Do not recreate the scene from scratch. The edit must be additive and cumulative. Output only the instruction."
-      : "Translate the user's image request faithfully into a detailed English image prompt. Preserve the exact named object. Never substitute it with a similar object, another food, animal, or landscape. Output only the prompt.";
+      ? "You are editing an existing image. Write a precise English image-edit instruction. Preserve the exact same main subject, identity, composition, camera angle, style, lighting, background, and ALL details already present. Apply ONLY the change requested by the user. Do not remove or alter previous additions. Do not recreate the scene from scratch. The edit must be additive and cumulative. Interpret Turkish carefully: 'yüzen' means swimming or floating IN WATER when the context is a pool/sea; it does NOT mean flying. 'uçan' means flying. 'yesin' means the person/character should be eating the named food; keep the food visibly in or near the mouth as requested. Output only the instruction."
+      : "Translate the user's image request faithfully into a detailed English image prompt. Preserve the exact named object, action, and setting. Never substitute it with a similar object, another food, animal, or landscape. Turkish distinction is mandatory: 'yüzen' means swimming/floating in water, never flying; 'uçan' means flying in the air. If the user says a person is eating, show the named food visibly at the mouth and the person actively eating it. Do not add unrequested actions. Output only the prompt.";
     const prep=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
       messages:[{role:'system',content:director},{role:'user',content:prompt}],temperature:0.2,max_completion_tokens:350
     })});
@@ -210,7 +210,10 @@ const lexicalVisualRequest=(explicitPictureRequest && !/\\b(anlat|açıkla|nedir
   (visualSubject && visualVerb && !/\\b(anlat|açıkla|hesapla|çöz|nedir|nasıl)\\b/i.test(lowerText));
 const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(correctedIntentText+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
 const hasPreviousImage=!!getPreviousImage(c.id);
-const followupImageEdit=hasPreviousImage && /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text);
+const followupImageEdit=hasPreviousImage && (
+  /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text)
+  || /\b(yesin|yemiş olsun|ağzında olsun|yüzen olsun|yüzüyor olsun|uçan değil|yüzen değil|dalga ekle|üst bakış|daha yakından|biraz uzaktan)\b/i.test(correctedIntentText)
+);
 const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(correctedIntentText));
 if(isVisualRequest){
   const imagePrompt=correctedIntentText
