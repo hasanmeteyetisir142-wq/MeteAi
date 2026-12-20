@@ -25,10 +25,11 @@ export default {
         const body = await request.json();
         const prompt = String(body.prompt || "").trim();
         if (!prompt) return json({ error: "Görsel açıklaması gerekli." }, 400);
-        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt });
-        const image = result?.image || result?.data?.[0]?.b64_json;
-        if (!image) return json({ error: "Görsel modeli boş yanıt döndürdü." }, 502);
-        return json({ created: Date.now(), data: [{ b64_json: image }] });
+        const image = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt });
+        return new Response(image, {
+          status: 200,
+          headers: { ...cors, "Content-Type": "image/png", "Cache-Control": "no-store" }
+        });
       } catch (error) {
         return json({ error: error?.message || "Görsel üretimi başarısız." }, 502);
       }
