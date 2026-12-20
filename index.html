@@ -46,6 +46,9 @@ ChatGPT, Gemini ve Claude modellerinin birlikte kullanıldığını ancak sunucu
 `;
 const IMAGE_API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/images/generations';
 const $=s=>document.querySelector(s);let chats=[],active=null,busy=false,imageMode=false;const imageMemory=new Map();
+function getPreviousImage(id){return imageMemory.get(id)||sessionStorage.getItem('meteai_image_'+id)||null}
+function setPreviousImage(id,data){imageMemory.set(id,data);try{sessionStorage.setItem('meteai_image_'+id,data)}catch(_){}}
+async function imageToReferenceDataUrl(blob){const bitmap=await createImageBitmap(blob);const scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();return canvas.toDataURL('image/jpeg',0.82)}
 $('#imageMode').onclick=()=>{imageMode=!imageMode;$('#imageMode').style.background=imageMode?'#314b7b':'';$('#imageMode').textContent=imageMode?'🖼 Görsel modu açık':'🖼 Görsel';$('#prompt').placeholder=imageMode?'Oluşturulacak görseli tarif et...':"MeteAI'ye mesaj yaz...";$('#prompt').focus()};
 async function detectImageIntent(text,key){
   try{
@@ -76,7 +79,7 @@ async function classifyImageAction(prompt,key,hasPrevious){
   }catch(_){return "create"}
 }
 async function generateImage(prompt, key, bubble, chat){
-  const previousImage=imageMemory.get(chat.id)||null;
+  const previousImage=getPreviousImage(chat.id);
   const action=await classifyImageAction(prompt,key,!!previousImage);
   bubble.textContent=action==='edit'?'Önceki görsel korunarak düzenleme hazırlanıyor…':'Yeni görsel hazırlanıyor…';
   let imagePrompt=prompt;
@@ -100,8 +103,8 @@ async function generateImage(prompt, key, bubble, chat){
   if(!blob.type.startsWith('image/'))throw new Error('Sunucu görsel yerine farklı bir yanıt gönderdi.');
   const bytes=new Uint8Array(await blob.arrayBuffer());
   let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
-  const dataUrl='data:image/jpeg;base64,'+btoa(binary);
-  imageMemory.set(chat.id,dataUrl);
+  const dataUrl=await imageToReferenceDataUrl(blob);
+  setPreviousImage(chat.id,dataUrl);
   const imageUrl=URL.createObjectURL(blob);
   bubble.textContent=(action==='edit'?'Görsel düzenlendi: ':'Yeni görsel oluşturuldu: ')+prompt;
   const img=document.createElement('img');img.className='generated-image';img.alt=prompt;img.src=imageUrl;img.onload=()=>URL.revokeObjectURL(imageUrl);bubble.append(img);
