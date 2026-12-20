@@ -95,7 +95,8 @@ export default {
         message.includes("daily free allocation") || message.includes("neurons") ||
         message.includes("quota exceeded") || message.includes("daily limit");
     }
-\n    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
       return json({ name: "MeteAI API", status: "online", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI) });
