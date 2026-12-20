@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "name": "meteai-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-19",
+  "ai": {
+    "binding": "AI"
+  }
+}
