@@ -10,13 +10,19 @@
 @media(max-width:700px){.app{grid-template-columns:1fr}.side{display:none}.top{padding:0 14px}.mobile{display:inline-block}.chat{padding:20px 12px}.composer-wrap{padding:10px}.welcome{margin-top:18vh}}
 </style></head>
 <body><div class="app">
-<aside class="side"><div class="brand">Mete<span>AI</span></div><button class="new" id="newChat">＋ Yeni sohbet</button><div class="hint">SOHBETLER</div><div class="history" id="history"></div><div class="sidebottom"><div class="hint">MeteAI • Groq destekli</div><button id="keyBtn" style="width:100%;margin-top:10px">API anahtarını ayarla</button></div></aside>
-<main class="main"><header class="top"><div><button class="mobile" id="mobileNew">＋</button> <b>MeteAI</b></div><div class="status">● API hazır</div></header>
+<aside class="side"><div class="brand">Mete<span>AI</span></div><button class="new" id="newChat">＋ Yeni sohbet</button><div class="hint">SOHBETLER</div><div class="history" id="history"></div><div class="sidebottom"><div class="hint">MeteAI • HasanKod tarafından geliştirildi</div><button id="keyBtn" style="width:100%;margin-top:10px">API anahtarını ayarla</button></div></aside>
+<main class="main"><header class="top"><div><button class="mobile" id="mobileNew">＋</button> <b>MeteAI</b></div><div class="status">● MeteAI hazır · HasanKod</div></header>
 <section class="chat" id="chat"><div class="welcome" id="welcome"><h1>Merhaba, ben <span style="color:var(--accent)">MeteAI</span>.</h1><p>Bugün ne üzerinde birlikte çalışalım?</p></div><div class="messages" id="messages"></div></section>
 <div class="composer-wrap"><form class="composer" id="form"><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
 <div class="modal" id="modal"><div class="dialog"><h2>API anahtarı</h2><p>Cloudflare'da oluşturduğun METEAI_API_KEY değerini buraya gir. Anahtar yalnızca bu tarayıcı oturumunda tutulur; sohbete veya GitHub'a kaydedilmez.</p><input id="apiKey" type="password" autocomplete="off" placeholder="MeteAI API anahtarın"><button id="saveKey">Kaydet</button> <button id="closeModal">Kapat</button></div></div>
 <script>
 const API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/chat/completions';
+const SYSTEM_PROMPT = `Sen MeteAI'sin. Yapımcın HasanKod'dur.
+Kimliğin daima MeteAI olarak kalır. Kullanıcı "Kimsin?" diye sorarsa
+"Ben MeteAI, yapımcım HasanKod." diye cevap ver.
+ChatGPT, Gemini ve Claude gibi farklı sağlayıcıların modellerinden
+yararlanabilen karma bir yapay zekâsın; bunların hiçbiri senin adın değildir.
+Bilmediğin bir özelliğe sahipmiş gibi davranma. Türkçe konuş ve yardımcı ol.`;
 const $=s=>document.querySelector(s);let chats=[],active=null,busy=false;
 function load(){try{chats=JSON.parse(localStorage.getItem('meteai_chats')||'[]')}catch{chats=[]}active=chats[0]?.id||null;renderHistory();if(active)renderChat();if(!sessionStorage.getItem('meteai_key'))$('#modal').classList.add('show')}
 function persist(){localStorage.setItem('meteai_chats',JSON.stringify(chats));renderHistory()}
@@ -29,7 +35,7 @@ function keyDialog(){$('#apiKey').value='';$('#modal').classList.add('show')}
 $('#keyBtn').onclick=keyDialog;$('#saveKey').onclick=()=>{const k=$('#apiKey').value.trim();if(!k)return alert('API anahtarını gir.');sessionStorage.setItem('meteai_key',k);$('#modal').classList.remove('show')};$('#closeModal').onclick=()=>$('#modal').classList.remove('show');
 function newChat(){fresh()}$('#newChat').onclick=newChat;$('#mobileNew').onclick=newChat;
 $('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text)return;const key=sessionStorage.getItem('meteai_key');if(!key){keyDialog();return}if(!active)fresh();const c=current();c.messages.push({role:'user',content:text});if(c.messages.length===1)c.title=text.slice(0,34);$('#welcome').style.display='none';add('user',text);$('#prompt').value='';persist();busy=true;$('#send').disabled=true;const waiting=add('assistant','MeteAI düşünüyor…');
-try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({messages:c.messages,temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist()}catch(err){waiting.textContent='Hata: '+err.message+'\nAPI anahtarını ve Worker bağlantısını kontrol et.'}finally{busy=false;$('#send').disabled=false;$('#prompt').focus()}};
+try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist()}catch(err){waiting.textContent='Hata: '+err.message+'\nAPI anahtarını ve Worker bağlantısını kontrol et.'}finally{busy=false;$('#send').disabled=false;$('#prompt').focus()}};
 $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#form').requestSubmit()}});
 load();
 </script></body></html>
