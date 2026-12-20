@@ -199,46 +199,45 @@ async function generateImage(prompt, bubble, chat, forcedAction=null){
   chat.lastImageTask=null;persist();
 }
 
-async function generateVideo(prompt,bubble,chat,sourceImage=null){
-  bubble.textContent='MeteAI video üretim isteğini gönderiyor…';
-  const payload={prompt:String(prompt||'').slice(0,512)};
-  if(sourceImage)payload.image_url=sourceImage;
-  const response=await fetch('https://meteai-api.hasanmeteyetisir142.workers.dev/v1/videos/generations',{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
-  });
-  let task;
-  try{task=await response.json()}catch(_){throw new Error('Video servisinden geçersiz yanıt geldi.')}
-  if(!response.ok)throw new Error(task.error?.message||task.error||task.message||('Video isteği başarısız (HTTP '+response.status+')'));
-  const taskId=task.id||task.task_id;
-  if(!taskId)throw new Error('Video servisi görev numarası döndürmedi.');
-  const started=Date.now();
-  let result=null;
-  while(Date.now()-started<12*60*1000){
-    await new Promise(resolve=>setTimeout(resolve,8000));
-    const statusResponse=await fetch('https://meteai-api.hasanmeteyetisir142.workers.dev/v1/videos/tasks/'+encodeURIComponent(taskId));
-    let statusData;
-    try{statusData=await statusResponse.json()}catch(_){throw new Error('Video durumu okunamadı.')}
-    if(!statusResponse.ok)throw new Error(statusData.error?.message||statusData.error||('Video durumu alınamadı (HTTP '+statusResponse.status+')'));
-    const state=String(statusData.task_status||statusData.status||'').toUpperCase();
-    if(state==='SUCCESS'||state==='SUCCEEDED'){
-      result=statusData.video_result?.[0]?.url||statusData.video_url||statusData.url;
-      if(!result)throw new Error('Video tamamlandı ancak indirme bağlantısı gelmedi.');
-      break;
-    }
-    if(state==='FAIL'||state==='FAILED')throw new Error(statusData.message||statusData.error?.message||'Video üretimi başarısız oldu.');
-    const seconds=Math.floor((Date.now()-started)/1000);
-    bubble.textContent='MeteAI video oluşturuyor… ('+seconds+' sn)';
+async function inspectLocalVideoDevice(){
+  const nav=navigator;
+  let gpu=false,adapterInfo=null;
+  if(nav.gpu){
+    try{
+      const adapter=await nav.gpu.requestAdapter();
+      gpu=!!adapter;
+      if(adapter&&adapter.info)adapterInfo=adapter.info;
+    }catch(_){}
   }
-  if(!result)throw new Error('Video üretimi 12 dakika içinde tamamlanmadı. Daha sonra tekrar kontrol edebilirsin.');
-  bubble.textContent='Video oluşturuldu: '+prompt;
-  const video=document.createElement('video');
-  video.controls=true;video.playsInline=true;video.preload='metadata';video.src=result;
-  video.style.cssText='display:block;width:min(640px,100%);max-height:70vh;border-radius:12px;margin-top:10px;background:#05080f';
-  const download=document.createElement('a');
-  download.href=result;download.target='_blank';download.rel='noopener';download.textContent='⬇ Videoyu aç / indir';
-  download.style.cssText='display:inline-block;margin-top:9px;color:#a9c0ff';
-  bubble.append(video,download);
-  chat.messages.push({role:'assistant',content:'Video oluşturuldu: '+prompt+'\n'+result});
+  const memory=Number(nav.deviceMemory||0);
+  const cores=Number(nav.hardwareConcurrency||0);
+  const mobile=/Android|iPhone|iPad|iPod/i.test(nav.userAgent||'');
+  let tier='basic',note='Bu cihazda donanım bilgisi sınırlı.';
+  if(gpu&&memory>=8&&cores>=8){tier='high';note='WebGPU bulundu; bellek ve işlemci göstergeleri güçlü.'}
+  else if(gpu&&memory>=4&&cores>=4){tier='medium';note='WebGPU bulundu; orta seviye yerel model denenebilir.'}
+  else if(gpu){tier='low';note='WebGPU bulundu ancak cihaz kaynakları sınırlı görünüyor.'}
+  else {tier='unsupported';note='Tarayıcıda WebGPU bulunamadı.'}
+  return {gpu,memory,cores,mobile,tier,note,adapterInfo};
+}
+async function generateVideo(prompt,bubble,chat,sourceImage=null){
+  bubble.textContent='Cihazın video üretim kapasitesi kontrol ediliyor…';
+  const device=await inspectLocalVideoDevice();
+  const labels={high:'Yüksek',medium:'Orta',low:'Düşük',basic:'Belirsiz',unsupported:'Şimdilik desteklenmiyor'};
+  const details=[
+    'Yerel video modu için cihaz kontrolü tamamlandı.',
+    'Cihaz: '+(device.mobile?'Telefon':'Bilgisayar'),
+    'Donanım seviyesi: '+labels[device.tier],
+    'WebGPU: '+(device.gpu?'Var':'Yok'),
+    'Bellek göstergesi: '+(device.memory?device.memory+' GB':'Tarayıcı tarafından paylaşılmıyor'),
+    'İşlemci iş parçacığı: '+(device.cores||'Bilinmiyor'),
+    'Hedef video uzunluğu: en fazla 10 saniye.',
+    '',
+    device.note,
+    '',
+    'Önemli: Yerel video modeli henüz MeteAI’ye eklenmedi. Bu yüzden şu anda üretim başlatmadım ve ücretli bir video API’sine istek göndermedim. Modeli eklemek için cihazına uygun, indirilebilir model dosyasını seçip ayrıca bağlamamız gerekiyor.'
+  ].join('\n');
+  bubble.textContent=details;
+  chat.messages.push({role:'assistant',content:details});
   persist();
 }
 
