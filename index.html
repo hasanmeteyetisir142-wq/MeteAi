@@ -212,17 +212,25 @@ async function inspectLocalVideoDevice(){
   const memory=Number(nav.deviceMemory||0);
   const cores=Number(nav.hardwareConcurrency||0);
   const mobile=/Android|iPhone|iPad|iPod/i.test(nav.userAgent||'');
-  let tier='basic',note='Bu cihazda donanım bilgisi sınırlı.';
-  if(gpu&&memory>=8&&cores>=8){tier='high';note='WebGPU bulundu; bellek ve işlemci göstergeleri güçlü.'}
-  else if(gpu&&memory>=4&&cores>=4){tier='medium';note='WebGPU bulundu; orta seviye yerel model denenebilir.'}
-  else if(gpu){tier='low';note='WebGPU bulundu ancak cihaz kaynakları sınırlı görünüyor.'}
-  else {tier='unsupported';note='Tarayıcıda WebGPU bulunamadı.'}
-  return {gpu,memory,cores,mobile,tier,note,adapterInfo};
+  // Tarayıcı donanım değerleri yaklaşık göstergelerdir; gerçek VRAM ölçümü değildir.
+  let tier='unsupported',note='Bu tarayıcı WebGPU sunmuyor. Yerel video modeli çalıştırılamaz.';
+  let profile={label:'Uyumlu model bulunamadı',resolution:'—',fps:0,quality:'—',maxDuration:0,modelClass:'none'};
+  if(gpu&&memory>=8&&cores>=8){
+    tier='high';note='Güçlü cihaz profili. En yüksek kalite hedeflenebilir.';
+    profile={label:'Yüksek kalite',resolution:'720p hedef',fps:24,quality:'Yüksek',maxDuration:10,modelClass:'large'};
+  }else if(gpu&&memory>=4&&cores>=4){
+    tier='medium';note='Orta seviye profil. Süreyi korumak için önce çözünürlük ve ayrıntı azaltılır.';
+    profile={label:'Dengeli kalite',resolution:'480p hedef',fps:20,quality:'Orta',maxDuration:10,modelClass:'medium'};
+  }else if(gpu){
+    tier='low';note='Düşük kaynak profili. Süreyi mümkün olduğunca koruyup çözünürlük, kare hızı ve model boyutu azaltılır.';
+    profile={label:'Hafif kalite',resolution:'256p hedef',fps:12,quality:'Düşük',maxDuration:10,modelClass:'tiny'};
+  }
+  return {gpu,memory,cores,mobile,tier,note,adapterInfo,profile};
 }
 async function generateVideo(prompt,bubble,chat,sourceImage=null){
   bubble.textContent='Cihazın video üretim kapasitesi kontrol ediliyor…';
   const device=await inspectLocalVideoDevice();
-  const labels={high:'Yüksek',medium:'Orta',low:'Düşük',basic:'Belirsiz',unsupported:'Şimdilik desteklenmiyor'};
+  const labels={high:'Yüksek',medium:'Orta',low:'Düşük',unsupported:'Desteklenmiyor'};
   const details=[
     'Yerel video modu için cihaz kontrolü tamamlandı.',
     'Cihaz: '+(device.mobile?'Telefon':'Bilgisayar'),
@@ -230,11 +238,18 @@ async function generateVideo(prompt,bubble,chat,sourceImage=null){
     'WebGPU: '+(device.gpu?'Var':'Yok'),
     'Bellek göstergesi: '+(device.memory?device.memory+' GB':'Tarayıcı tarafından paylaşılmıyor'),
     'İşlemci iş parçacığı: '+(device.cores||'Bilinmiyor'),
-    'Hedef video uzunluğu: en fazla 10 saniye.',
+    '',
+    'Önerilen otomatik profil:',
+    'Kalite: '+device.profile.quality,
+    'Çözünürlük: '+device.profile.resolution,
+    'Kare hızı: '+(device.profile.fps?device.profile.fps+' FPS':'—'),
+    'Hedef süre: '+(device.profile.maxDuration?device.profile.maxDuration+' saniyeye kadar':'—'),
     '',
     device.note,
     '',
-    'Önemli: Yerel video modeli henüz MeteAI’ye eklenmedi. Bu yüzden şu anda üretim başlatmadım ve ücretli bir video API’sine istek göndermedim. Modeli eklemek için cihazına uygun, indirilebilir model dosyasını seçip ayrıca bağlamamız gerekiyor.'
+    'Kalite ayarlaması: Cihaz seviyesi düştükçe önce çözünürlük, ayrıntı ve kare hızı düşürülür. Video süresi mümkün olduğunca korunur; yalnızca modelin veya belleğin sınırı gerektirirse kısaltılır.',
+    '',
+    'Önemli: Bunlar cihaz ölçümlerine dayalı hedef profillerdir; henüz gerçek video modeli MeteAI’ye bağlanmadı. Bu nedenle şu anda video üretilmedi ve ücretli bir API çağrısı yapılmadı. Tarayıcının bellek göstergesi yaklaşık değerdir, GPU belleğini doğrudan ölçmez.'
   ].join('\n');
   bubble.textContent=details;
   chat.messages.push({role:'assistant',content:details});
