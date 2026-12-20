@@ -80,6 +80,23 @@ export default {
     if (request.method === "GET" && url.pathname === "/") {
       return json({ name: "MeteAI API", status: "online", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI) });
     }
+    
+    // Video görev durumu: Zhipu API anahtarı yalnızca Worker secret olarak tutulur.
+    if (request.method === "GET" && url.pathname.startsWith("/v1/videos/tasks/")) {
+      if (!env.ZHIPU_API_KEY) return json({ error: "ZHIPU_API_KEY Worker secret ayarlanmamış." }, 503);
+      const taskId = url.pathname.slice("/v1/videos/tasks/".length);
+      if (!taskId || taskId.length > 200) return json({ error: "Geçersiz video görev numarası." }, 400);
+      try {
+        const upstream = await fetch("https://open.bigmodel.cn/api/paas/v4/async-result/" + encodeURIComponent(taskId), {
+          headers: { "Authorization": "Bearer " + env.ZHIPU_API_KEY }
+        });
+        const data = await upstream.json();
+        return json(data, upstream.status);
+      } catch (error) {
+        return json({ error: error?.message || "Video durumu alınamadı." }, 502);
+      }
+    }
+
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
     // Public API access is protected by a Cloudflare Rate Limiting binding.
@@ -91,6 +108,42 @@ export default {
     const rate = await env.RATE_LIMITER.limit({ key: clientIp });
     if (!rate.success) {
       return json({ error: "Çok fazla istek gönderildi. Lütfen biraz bekleyip tekrar dene." }, 429);
+    }
+
+    
+    if (url.pathname === "/v1/videos/generations") {
+      if (!env.ZHIPU_API_KEY) return json({ error: "ZHIPU_API_KEY Worker secret ayarlanmamış." }, 503);
+      try {
+        const body = await request.json();
+        const prompt = String(body.prompt || "").trim();
+        const imageUrl = typeof body.image_url === "string" ? body.image_url : "";
+        if (!prompt && !imageUrl) return json({ error: "Video açıklaması veya başlangıç görseli gerekli." }, 400);
+        if (prompt.length > 512) return json({ error: "Video açıklaması en fazla 512 karakter olabilir." }, 400);
+        if (imageUrl && (!imageUrl.startsWith("data:image/jpeg;base64,") && !imageUrl.startsWith("data:image/png;base64,") && !imageUrl.startsWith("data:image/jpg;base64,"))) {
+          return json({ error: "Video için JPEG veya PNG görseli gerekli." }, 415);
+        }
+        if (imageUrl.length > 7_000_000) return json({ error: "Başlangıç görseli 5 MB sınırını aşıyor." }, 413);
+        const payload = {
+          model: "cogvideox-flash",
+          prompt,
+          quality: "speed",
+          with_audio: false,
+          watermark_enabled: true,
+          ...(imageUrl ? { image_url: imageUrl } : {})
+        };
+        const upstream = await fetch("https://open.bigmodel.cn/api/paas/v4/videos/generations", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + env.ZHIPU_API_KEY,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await upstream.json();
+        return json(data, upstream.status);
+      } catch (error) {
+        return json({ error: error?.message || "Video üretim isteği gönderilemedi." }, 502);
+      }
     }
 
     if (url.pathname === "/v1/images/generations") {
