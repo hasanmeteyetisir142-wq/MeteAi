@@ -87,7 +87,7 @@ export default {
       const taskId = url.pathname.slice("/v1/videos/tasks/".length);
       if (!taskId || taskId.length > 200) return json({ error: "Geçersiz video görev numarası." }, 400);
       try {
-        const upstream = await fetch("https://open.bigmodel.cn/api/paas/v4/async-result/" + encodeURIComponent(taskId), {
+        const upstream = await fetch("https://api.z.ai/api/paas/v4/async-result/" + encodeURIComponent(taskId), {
           headers: { "Authorization": "Bearer " + env.ZHIPU_API_KEY }
         });
         const data = await upstream.json();
@@ -124,14 +124,14 @@ export default {
         }
         if (imageUrl.length > 7_000_000) return json({ error: "Başlangıç görseli 5 MB sınırını aşıyor." }, 413);
         const payload = {
-          model: "cogvideox-flash",
+          model: "cogvideox-3",
           prompt,
           quality: "speed",
           with_audio: false,
           watermark_enabled: true,
           ...(imageUrl ? { image_url: imageUrl } : {})
         };
-        const upstream = await fetch("https://open.bigmodel.cn/api/paas/v4/videos/generations", {
+        const upstream = await fetch("https://api.z.ai/api/paas/v4/videos/generations", {
           method: "POST",
           headers: {
             "Authorization": "Bearer " + env.ZHIPU_API_KEY,
