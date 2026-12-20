@@ -54,7 +54,7 @@ export default {
         if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
           return json({ error: "Desteklenmeyen görsel biçimi. JPEG, PNG veya WebP kullan." }, 415);
         }
-        if (imageBase64.length > 7_000_000) return json({ error: "Görsel çok büyük. Daha küçük bir görsel dene." }, 413);
+        if (imageBase64.length > 1_500_000) return json({ error: "Görsel çok büyük. Daha küçük bir görsel dene." }, 413);
         const binary = atob(imageBase64);
         const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
         const form = new FormData();
