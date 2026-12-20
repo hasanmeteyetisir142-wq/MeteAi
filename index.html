@@ -47,6 +47,20 @@ ChatGPT, Gemini ve Claude modellerinin birlikte kullanıldığını ancak sunucu
 const IMAGE_API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/images/generations';
 const $=s=>document.querySelector(s);let chats=[],active=null,busy=false,imageMode=false;
 $('#imageMode').onclick=()=>{imageMode=!imageMode;$('#imageMode').style.background=imageMode?'#314b7b':'';$('#imageMode').textContent=imageMode?'🖼 Görsel modu açık':'🖼 Görsel';$('#prompt').placeholder=imageMode?'Oluşturulacak görseli tarif et...':"MeteAI'ye mesaj yaz...";$('#prompt').focus()};
+async function detectImageIntent(text,key){
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
+      messages:[
+        {role:'system',content:'Classify whether the user is asking to CREATE, DRAW, GENERATE, or EDIT an image/picture/illustration. Return only JSON: {"image_request":true} or {"image_request":false}. Be robust to Turkish, typos, slang, short/incomplete commands and omitted words. Examples true: "kedi yap", "siyah sakal yap", "anime şeklinde biber", "bi ejderha çiz", "bana dağ resmi", "şunu kırmızı yap" (when image context is explicit). Examples false: "sakal nasıl çıkar", "biberin faydaları", "kedi beslemek zor mu", "dağlar nasıl oluşur". Do not classify ordinary questions or requests for explanations as image generation.'},
+        {role:'user',content:text}
+      ],temperature:0,max_completion_tokens:40
+    })});
+    if(!r.ok)return false;
+    const d=await r.json();
+    const raw=d.choices?.[0]?.message?.content||'';
+    return /"image_request"\s*:\s*true/i.test(raw);
+  }catch(_){return false}
+}
 async function generateImage(prompt, key, bubble, chat){
   bubble.textContent='MeteAI isteğini görsel için hazırlıyor…';
   // Görsel modelinin Türkçe istekleri yanlış yorumlamasını azaltmak için
@@ -58,7 +72,7 @@ async function generateImage(prompt, key, bubble, chat){
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
       body:JSON.stringify({
         messages:[
-          {role:'system',content:"You are the expert image director and prompt writer for MeteAI. Understand the user's intent like a helpful human assistant, not like a literal keyword translator. The user may write in Turkish, make spelling mistakes, omit words, use slang, or give a short/incomplete description. Correct obvious typos silently and infer only reasonable missing details from context. If the request is understandable, do not ask unnecessary questions: expand it into a complete, vivid, production-quality image prompt in English.\n\nNON-NEGOTIABLE SUBJECT FIDELITY:\n- The main subject must be exactly what the user asked for. Never substitute a related or common object. A pepper is a pepper, not a banana or any other fruit.\n- Preserve every explicit attribute: exact object/species, color, quantity, number of eyes/limbs, expression, clothing, pose, action, setting, and style.\n- Numbers are exact. \"Three eyes\" means exactly three clearly visible eyes, not two or four.\n- Do not add unrelated subjects, text, logos, watermarks, captions, borders, or signatures unless requested.\n- If the user gives only a short idea (e.g. \"cute three-eyed pepper\"), intelligently create a coherent polished scene while keeping that idea central.\n- If a typo has two genuinely different possible meanings and context cannot resolve it, ask one short clarification instead of guessing.\n\nQUALITY:\nCreate a visually rich, professional, high-detail image prompt. Specify appealing composition, clear subject separation, coherent lighting, material/texture detail, attractive color harmony, intentional background, and sharp focus. Match the requested art style; if none is specified, choose a polished, charming 3D illustration style for cute/fantasy characters, or a natural high-quality photographic style for realistic subjects. Avoid generic filler and contradictory instructions.\n\nOutput ONLY the final image prompt, in English, with no explanation or quotation marks."},
+          {role:'system',content:"You are the expert image director and prompt writer for MeteAI. Understand the user's intent like a helpful human assistant, not like a literal keyword translator. Treat every new request as independent unless the user explicitly says to edit/continue the previous image. The user may write in Turkish, make spelling mistakes, omit words, use slang, or give a short/incomplete description. Correct obvious typos silently and infer only reasonable missing details from context. If the request is understandable, do not ask unnecessary questions: expand it into a complete, vivid, production-quality image prompt in English.\n\nNON-NEGOTIABLE SUBJECT FIDELITY:\n- The main subject must be exactly what the user asked for. Never substitute a related or common object. A pepper is a pepper, not a banana or any other fruit. A beard is facial hair on a human face, not a mountain, landscape, or scenery. A cat is a cat, not a dog.\n- Preserve every explicit attribute: exact object/species, color, quantity, number of eyes/limbs, expression, clothing, pose, action, setting, and style.\n- Numbers are exact. \"Three eyes\" means exactly three clearly visible eyes, not two or four.\n- Do not add unrelated subjects, text, logos, watermarks, captions, borders, or signatures unless requested.\n- If the user gives only a short idea (e.g. \"cute three-eyed pepper\"), intelligently create a coherent polished scene while keeping that idea central.\n- If a typo has two genuinely different possible meanings and context cannot resolve it, ask one short clarification instead of guessing.\n\nQUALITY:\nCreate a visually rich, professional, high-detail image prompt. Keep the requested subject large, centered, unmistakable, and occupying most of the frame. Do not turn a requested object into a landscape or background scene. Specify appealing composition, clear subject separation, coherent lighting, material/texture detail, attractive color harmony, intentional background, and sharp focus. Match the requested art style; if none is specified, choose a polished, charming 3D illustration style for cute/fantasy characters, or a natural high-quality photographic style for realistic subjects. Avoid generic filler and contradictory instructions.\n\nOutput ONLY the final image prompt, in English, with no explanation or quotation marks."},
           {role:'user',content:prompt}
         ],
         temperature:0.25,
@@ -74,7 +88,7 @@ async function generateImage(prompt, key, bubble, chat){
     // Çeviri servisi erişilemezse özgün kullanıcı istemiyle yine de dene.
   }
   bubble.textContent='MeteAI görseli oluşturuyor…';
-  const r=await fetch(IMAGE_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({prompt:imagePrompt})});
+  const r=await fetch(IMAGE_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({prompt:imagePrompt,steps:8})});
   if(!r.ok){let msg='Görsel üretimi başarısız ('+r.status+')';try{const e=await r.json();msg=e.error||msg}catch{}throw new Error(msg)}
   const blob=await r.blob();
   if(!blob.type.startsWith('image/'))throw new Error('Sunucu görsel yerine farklı bir yanıt gönderdi.');
@@ -102,8 +116,10 @@ const hasVisualStyle=['anime','manga','çizgi film','karikatür','3d','3 boyutlu
 const visualSubject=['biber','patates','kedi','köpek','ejderha','karakter','robot','araba','insan','canavar','çiçek','manzara','gezegen','uzaylı','tavşan','kuş','sakal','bıyık','saç','peruk','gözlük','şapka','kıyafet','elbise','ayakkabı','yüz','portre','logo','amblem','ev','bina','ağaç','çiçek','dağ','deniz','gezegen','gezegen','oyuncak','telefon','bilgisayar','pasta','kek','hamburger','pizza'].some(word=>lowerText.includes(word));
 const visualVerb=/\b(yap|yapabilir misin|çiz|resmet|oluştur|üret|istiyorum|göster|tasarla|hazırla)\b/i.test(lowerText);
 const isShortCreation=text.trim().split(/\s+/).length<=9 && visualVerb && !/\b(neden|nasıl|ne zaman|kaç|kim|nerede|anlat|açıkla|öğret|hesapla|çevir|düzelt)\b/i.test(lowerText);
-const isVisualRequest=hasImageWord || (hasVisualStyle && (visualSubject || visualVerb)) || (visualSubject && visualVerb) || isShortCreation;
-if(imageMode || (isVisualRequest && (hasCreateWord || hasImageWord || hasVisualStyle))){
+const lexicalVisualRequest=hasImageWord || (hasVisualStyle && (visualSubject || visualVerb)) || (visualSubject && visualVerb) || isShortCreation;
+const aiVisualRequest=(!imageMode && !lexicalVisualRequest) ? await detectImageIntent(text,key) : false;
+const isVisualRequest=lexicalVisualRequest || aiVisualRequest;
+if(imageMode || isVisualRequest){
   const imagePrompt=text
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[:：-]?\s*/i,'')
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:oluştur|üret|yap|çiz)\s*(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*[:：-]?\s*/i,'')
