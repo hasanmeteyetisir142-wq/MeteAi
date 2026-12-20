@@ -79,6 +79,20 @@ $('#fileInput').onchange=async()=>{
  renderAttachments();
 };
 
+function correctTurkishIntentTypos(value){
+  const fixes={
+    'yp':'yap','yappp':'yap','ciz':'çiz','resm':'resim','gorsel':'görsel',
+    'kiyafeli':'kıyafetli','kiyfetli':'kıyafetli','kiyafet':'kıyafet',
+    'bibber':'biber','biberi':'biber','kedii':'kedi','kopek':'köpek',
+    'sakal':'sakal','biyik':'bıyık','olustur':'oluştur','olustur':'oluştur',
+    'duzenle':'düzenle','degistir':'değiştir','renklendir':'renklendir',
+    'gercekci':'gerçekçi','fotograf':'fotoğraf','seker':'şeker'
+  };
+  return String(value||'').replace(/[\\p{L}\\p{N}ıİğĞüÜşŞöÖçÇ]+/giu,word=>{
+    const lower=word.toLocaleLowerCase('tr-TR');
+    return fixes[lower]||word;
+  });
+}
 async function detectImageIntent(text,key){
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
@@ -182,7 +196,8 @@ const codeContext=pendingAttachments.filter(a=>a.kind==='code').map(a=>'[Eklenen
 const imageContext=imageAttachment?'[Kullanıcı bir görsel dosyası ekledi: '+imageAttachment.name+']':'';
 const fullUserText=[text,codeContext,imageContext].filter(Boolean).join('\n\n');
 c.messages[c.messages.length-1].content=fullUserText;
-const lowerText=text.toLocaleLowerCase('tr-TR');
+const correctedIntentText=correctTurkishIntentTypos(text);
+const lowerText=correctedIntentText.toLocaleLowerCase('tr-TR');
 const hasImageWord=['görsel','resim','fotoğraf','image','picture','çizim','resmini','fotoğrafını'].some(word=>lowerText.includes(word));
 const hasCreateWord=['oluştur','üret','yap','çiz','resmet','generate','create','draw','istiyorum','ekle','değiştir','düzenle','renklendir','giydir'].some(word=>lowerText.includes(word));
 const hasVisualStyle=['anime','manga','çizgi film','karikatür','3d','3 boyutlu','pixel art','illüstrasyon','illustration','suluboya','yağlı boya','gerçekçi','fotogerçekçi'].some(word=>lowerText.includes(word));
@@ -195,12 +210,12 @@ const hasPreviousImage=!!getPreviousImage(c.id);
 const followupImageEdit=hasPreviousImage && /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text);
 const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(text));
 if(isVisualRequest){
-  const imagePrompt=text
+  const imagePrompt=correctedIntentText
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[:：-]?\s*/i,'')
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:oluştur|üret|yap|çiz)\s*(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*[:：-]?\s*/i,'')
     .replace(/\s+(?:bir\s+)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[.!?]*$/i,'')
     .trim();
-  await generateImage(imagePrompt || text,key,waiting,c);
+  await generateImage(imagePrompt || correctedIntentText,key,waiting,c);
   pendingAttachments=[];renderAttachments();
   return;
 }
