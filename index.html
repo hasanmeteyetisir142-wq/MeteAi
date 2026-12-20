@@ -198,6 +198,50 @@ async function generateImage(prompt, bubble, chat, forcedAction=null){
   chat.messages.push({role:'assistant',content:(action==='edit'?'Görsel düzenlendi: ':'Görsel oluşturuldu: ')+prompt});
   chat.lastImageTask=null;persist();
 }
+
+async function generateVideo(prompt,bubble,chat,sourceImage=null){
+  bubble.textContent='MeteAI video üretim isteğini gönderiyor…';
+  const payload={prompt:String(prompt||'').slice(0,512)};
+  if(sourceImage)payload.image_url=sourceImage;
+  const response=await fetch('https://meteai-api.hasanmeteyetisir142.workers.dev/v1/videos/generations',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+  });
+  let task;
+  try{task=await response.json()}catch(_){throw new Error('Video servisinden geçersiz yanıt geldi.')}
+  if(!response.ok)throw new Error(task.error?.message||task.error||task.message||('Video isteği başarısız (HTTP '+response.status+')'));
+  const taskId=task.id||task.task_id;
+  if(!taskId)throw new Error('Video servisi görev numarası döndürmedi.');
+  const started=Date.now();
+  let result=null;
+  while(Date.now()-started<12*60*1000){
+    await new Promise(resolve=>setTimeout(resolve,8000));
+    const statusResponse=await fetch('https://meteai-api.hasanmeteyetisir142.workers.dev/v1/videos/tasks/'+encodeURIComponent(taskId));
+    let statusData;
+    try{statusData=await statusResponse.json()}catch(_){throw new Error('Video durumu okunamadı.')}
+    if(!statusResponse.ok)throw new Error(statusData.error?.message||statusData.error||('Video durumu alınamadı (HTTP '+statusResponse.status+')'));
+    const state=String(statusData.task_status||statusData.status||'').toUpperCase();
+    if(state==='SUCCESS'||state==='SUCCEEDED'){
+      result=statusData.video_result?.[0]?.url||statusData.video_url||statusData.url;
+      if(!result)throw new Error('Video tamamlandı ancak indirme bağlantısı gelmedi.');
+      break;
+    }
+    if(state==='FAIL'||state==='FAILED')throw new Error(statusData.message||statusData.error?.message||'Video üretimi başarısız oldu.');
+    const seconds=Math.floor((Date.now()-started)/1000);
+    bubble.textContent='MeteAI video oluşturuyor… ('+seconds+' sn)';
+  }
+  if(!result)throw new Error('Video üretimi 12 dakika içinde tamamlanmadı. Daha sonra tekrar kontrol edebilirsin.');
+  bubble.textContent='Video oluşturuldu: '+prompt;
+  const video=document.createElement('video');
+  video.controls=true;video.playsInline=true;video.preload='metadata';video.src=result;
+  video.style.cssText='display:block;width:min(640px,100%);max-height:70vh;border-radius:12px;margin-top:10px;background:#05080f';
+  const download=document.createElement('a');
+  download.href=result;download.target='_blank';download.rel='noopener';download.textContent='⬇ Videoyu aç / indir';
+  download.style.cssText='display:inline-block;margin-top:9px;color:#a9c0ff';
+  bubble.append(video,download);
+  chat.messages.push({role:'assistant',content:'Video oluşturuldu: '+prompt+'\n'+result});
+  persist();
+}
+
 function load(){try{chats=JSON.parse(localStorage.getItem('meteai_chats')||'[]')}catch{chats=[]}active=chats[0]?.id||null;renderHistory();if(active)renderChat()}
 function persist(){localStorage.setItem('meteai_chats',JSON.stringify(chats));renderHistory()}
 function current(){return chats.find(c=>c.id===active)}
@@ -252,6 +296,18 @@ if(retryImage && c.lastImageTask){
   pendingAttachments=[];renderAttachments();
   return;
 }
+
+const isVideoRequest=/\\b(video|videoyu|videosu|klip|hareketli\\s+(?:görsel|resim))\\b/i.test(lowerText) &&
+  /\\b(yap|oluştur|üret|hazırla|çiz|dönüştür|animasyon|canlandır)\\b/i.test(lowerText);
+if(isVideoRequest){
+  const videoPrompt=correctedIntentText
+    .replace(/\\b(?:bana\\s*)?(?:bir\\s*)?(?:video|klip)\\s*(?:oluştur|üret|yap|hazırla)\\b/ig,'')
+    .replace(/\\s+/g,' ').trim() || correctedIntentText;
+  await generateVideo(videoPrompt,waiting,c,imageAttachment?.data||null);
+  pendingAttachments=[];renderAttachments();
+  return;
+}
+
 const hasImageWord=/\b(görsel|resim|resmini|fotoğraf|fotoğrafını|çizim|illustration|image|picture)\b/i.test(lowerText);
 const hasCreateWord=/\b(oluştur|üret|yap|çiz|resmet|generate|create|draw|tasarla|hazırla)\b/i.test(lowerText);
 const hasVisualStyle=/\b(anime|manga|çizgi film|karikatür|3d|3 boyutlu|pixel art|illüstrasyon|suluboya|yağlı boya|gerçekçi|fotogerçekçi)\b/i.test(lowerText);
