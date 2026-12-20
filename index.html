@@ -10,11 +10,11 @@
 @media(max-width:700px){.app{grid-template-columns:1fr}.side{display:none}.top{padding:0 14px}.mobile{display:inline-block}.chat{padding:20px 12px}.composer-wrap{padding:10px}.welcome{margin-top:18vh}}
 </style></head>
 <body><div class="app">
-<aside class="side"><div class="brand">Mete<span>AI</span></div><button class="new" id="newChat">＋ Yeni sohbet</button><div class="hint">SOHBETLER</div><div class="history" id="history"></div><div class="sidebottom"><div class="hint">MeteAI • HasanKod tarafından geliştirildi</div><button id="keyBtn" style="width:100%;margin-top:10px">API anahtarını ayarla</button></div></aside>
-<main class="main"><header class="top"><div><button class="mobile" id="mobileNew">＋</button> <b>MeteAI</b></div><div style="display:flex;align-items:center;gap:10px"><button id="keyBtnTop" type="button" style="padding:7px 10px;font-size:12px">🔑 API anahtarı</button><div class="status">● MeteAI hazır · HasanKod</div></div></header>
+<aside class="side"><div class="brand">Mete<span>AI</span></div><button class="new" id="newChat">＋ Yeni sohbet</button><div class="hint">SOHBETLER</div><div class="history" id="history"></div><div class="sidebottom"><div class="hint">MeteAI • HasanKod tarafından geliştirildi</div><div class="hint" style="margin-top:10px">🔒 API anahtarları sunucuda korunur</div></div></aside>
+<main class="main"><header class="top"><div><button class="mobile" id="mobileNew">＋</button> <b>MeteAI</b></div><div style="display:flex;align-items:center;gap:10px"><div class="status">● MeteAI hazır · HasanKod</div></div></header>
 <section class="chat" id="chat"><div class="welcome" id="welcome"><h1>Merhaba, ben <span style="color:var(--accent)">MeteAI</span>.</h1><p>Bugün ne üzerinde birlikte çalışalım?</p></div><div class="messages" id="messages"></div></section>
 <div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Resim veya kod dosyası ekle">📎</button><input id="fileInput" type="file" accept="image/*,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
-<div class="modal" id="modal"><div class="dialog"><h2>API anahtarı</h2><p>Cloudflare'da oluşturduğun METEAI_API_KEY değerini buraya gir. Anahtar yalnızca bu tarayıcı oturumunda tutulur; sohbete veya GitHub'a kaydedilmez.</p><input id="apiKey" type="password" autocomplete="off" placeholder="MeteAI API anahtarın"><button id="saveKey">Kaydet</button> <button id="closeModal">Kapat</button></div></div>
+
 <script>
 const API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/chat/completions';
 const SYSTEM_PROMPT = `KİMLİK
@@ -102,7 +102,7 @@ function correctTurkishIntentTypos(value){
     return fixes[lower]||word;
   });
 }
-async function detectImageIntent(text,key){
+async function detectImageIntent(text){
   const normalized=correctTurkishIntentTypos(text).toLocaleLowerCase('tr-TR').trim();
   // Açıkça "2*2=5 yap" gibi istenen ifade/denklemi görsele dönüştür.
   if(/(?:^|\s)\d+\s*[x×*+]\s*\d+\s*=\s*[-+]?\d+/.test(normalized) &&
@@ -110,7 +110,7 @@ async function detectImageIntent(text,key){
   if(/\b(anlat|açıkla|öğret|hesapla|çöz|nedir|nasıl|neden|kaç|kim|nerede|ne zaman)\b/i.test(normalized) &&
      !/\b(görsel|resim|fotoğraf|çiz|resmet|üret|oluştur)\b/i.test(normalized)) return false;
   try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       messages:[
         {role:'system',content:'Strict image-intent classifier. Return exactly {"image_request":true} or {"image_request":false}. TRUE only for a real request to create/draw/generate/show an image or edit the current image. Understand colloquial Turkish and typos. FALSE for greetings, explanations, facts, sports/game questions, math, calculations and text-only tasks. TRUE examples: "bana biber yap", "domates yiyen insanın resmini yap", "anime kedi çiz", "yüzen panda resmi üret", "şu resme gözlük ekle", "2*2=5 yap" (create an image visibly depicting the exact equation). FALSE examples: "2*2 kaç eder", "futbol oyununu anlat", "naber", "biberin faydaları", "sakal nasıl çıkar". When the user explicitly gives a subject, phrase, equation, or idea and asks to yap/çiz/resmet/oluştur/üret, create an image of exactly that content, even if abstract, unusual, impossible, or factually false. Do not correct or reinterpret the requested depiction. Do not infer image generation from "yap" alone without depictable content.'},
         {role:'user',content:normalized}
@@ -123,7 +123,7 @@ async function detectImageIntent(text,key){
     }
   }catch(_){return false}
 }
-async function classifyImageAction(prompt,key,hasPrevious){
+async function classifyImageAction(prompt,hasPrevious){
   if(!hasPrevious)return "create";
   if(/\b(yeni|başka|farklı|sıfırdan)\b.*\b(görsel|resim|fotoğraf|çiz|oluştur|üret|yap)\b/i.test(prompt))return "create";
   // Önceki görsel varken ekleme/değiştirme komutları daima düzenlemedir.
@@ -131,7 +131,7 @@ async function classifyImageAction(prompt,key,hasPrevious){
   if(/^\s*(?:biraz\s+)?(?:daha|azıcık\s+daha)\s+[\p{L}ıİğĞüÜşŞöÖçÇ\s-]{2,45}[.!?]*\s*$/iu.test(prompt))return "edit";
   if(/\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült|arka planını değiştir|daha resmi|daha sevimli|daha gerçekçi|daha komik|daha renkli|daha sade|yesin|yemiş olsun|ağzında olsun|yüzen olsun|yüzüyor olsun|uçan değil|yüzen değil|dalga ekle|üst bakış|yakın çekim|uzaktan çekim)\b/i.test(prompt) || /\b(bunu|şunu|ona|önceki|aynı)\b.*\b(yap|et|çevir|dönüştür|göster)\b/i.test(prompt))return "edit";
   try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       messages:[
         {role:'system',content:'Decide whether the user wants to EDIT the existing image or CREATE a completely new independent image. Return only JSON: {"action":"edit"} or {"action":"create"}. If an existing image is available and the user asks to add, remove, change, recolor, dress, modify, continue, or says "ona/şuna/buna ekle", choose edit. If the user names a new subject or clearly asks for a separate new picture, choose create. Short Turkish commands and typos count. Do not mistake a new unrelated subject for an edit.'},
         {role:'user',content:prompt}
@@ -159,9 +159,9 @@ function findLockedSubject(text){
  const t=text.toLocaleLowerCase('tr-TR');
  return SUBJECT_LOCKS.find(x=>x.re.test(t))||null;
 }
-async function generateImage(prompt, key, bubble, chat, forcedAction=null){
+async function generateImage(prompt, bubble, chat, forcedAction=null){
   const previousImage=getPreviousImage(chat.id);
-  const action=forcedAction || await classifyImageAction(prompt,key,!!previousImage);
+  const action=forcedAction || await classifyImageAction(prompt,!!previousImage);
   if(action==='edit' && !previousImage) throw new Error('Düzenlenecek önceki görsel bu sohbet oturumunda bulunamadı. Önceki görseli aynı sohbette yeniden açıp tekrar dene.');
   chat.lastImageTask={prompt,action};persist();
   bubble.textContent=action==='edit'?'Önceki görsel korunarak düzenleme hazırlanıyor…':'Yeni görsel hazırlanıyor…';
@@ -171,7 +171,7 @@ async function generateImage(prompt, key, bubble, chat, forcedAction=null){
     const director=action==='edit'
       ? "You are editing an existing image. Write a precise English image-edit instruction. Preserve the exact same main subject, identity, composition, camera angle, style, lighting, background, and ALL details already present. Apply ONLY the change requested by the user. Do not remove or alter previous additions. Do not recreate the scene from scratch. The edit must be additive and cumulative. Interpret Turkish carefully: 'yüzen' means swimming or floating IN WATER when the context is a pool/sea; it does NOT mean flying. 'uçan' means flying. 'yesin' means the person/character should be eating the named food; keep the food visibly in or near the mouth as requested. Output only the instruction."
       : "Translate the user's image request faithfully into a detailed English image prompt. Preserve the exact named object, action, and setting. Never substitute it with a similar object, another food, animal, or landscape. Turkish distinction is mandatory: 'yüzen' means swimming/floating in water, never flying; 'uçan' means flying in the air. If the user says a person is eating, show the named food visibly at the mouth and the person actively eating it. Do not add unrequested actions. Output only the prompt.";
-    const prep=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
+    const prep=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       messages:[{role:'system',content:director},{role:'user',content:prompt}],temperature:0.2,max_completion_tokens:350
     })});
     if(prep.ok){const pd=await prep.json();const translated=pd.choices?.[0]?.message?.content?.trim();if(translated)imagePrompt=translated;}
@@ -184,7 +184,7 @@ async function generateImage(prompt, key, bubble, chat, forcedAction=null){
   const payload=action==='edit'
     ? {prompt:imagePrompt,image:previousImage,mimeType:'image/jpeg'}
     : {prompt:imagePrompt,steps:8};
-  const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(payload)});
+  const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   if(!r.ok){let msg='Görsel işlemi başarısız ('+r.status+')';try{const e=await r.json();msg=e.error||msg}catch{}throw new Error(msg)}
   const blob=await r.blob();
   if(!blob.type.startsWith('image/'))throw new Error('Sunucu görsel yerine farklı bir yanıt gönderdi.');
@@ -234,10 +234,9 @@ function add(role,content,messageIndex){
  wrap.append(actions);el.append(a,wrap);$('#messages').append(el);$('#chat').scrollTop=$('#chat').scrollHeight;return b
 }
 function renderChat(){const c=current();$('#messages').innerHTML='';$('#welcome').style.display=c?.messages.length?'none':'block';(c?.messages||[]).forEach((m,i)=>add(m.role,m.content,i))}
-function keyDialog(){$('#apiKey').value='';$('#modal').classList.add('show')}
-$('#keyBtn').onclick=keyDialog;$('#keyBtnTop').onclick=keyDialog;$('#saveKey').onclick=()=>{const k=$('#apiKey').value.trim();if(!k)return alert('API anahtarını gir.');sessionStorage.setItem('meteai_key',k);$('#modal').classList.remove('show')};$('#closeModal').onclick=()=>$('#modal').classList.remove('show');$('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))$('#modal').classList.remove('show')});
+
 function newChat(){fresh()}$('#newChat').onclick=newChat;$('#mobileNew').onclick=newChat;
-$('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text&&!pendingAttachments.length)return;const key=sessionStorage.getItem('meteai_key');if(!key){keyDialog();return}if(!active)fresh();const c=current();const attachmentSummary=pendingAttachments.map(a=>a.name).join(', ');const userLabel=text||(attachmentSummary?'Dosya ekledi: '+attachmentSummary:'');c.messages.push({role:'user',content:userLabel});if(c.messages.length===1)c.title=(text||attachmentSummary||'Dosya').slice(0,34);$('#welcome').style.display='none';add('user',userLabel,c.messages.length-1);$('#prompt').value='';persist();busy=true;$('#send').disabled=true;const waiting=add('assistant','MeteAI düşünüyor… (0 sn)');const thinkingStarted=Date.now();const thinkingTimer=setInterval(()=>{waiting.textContent='MeteAI düşünüyor… ('+Math.floor((Date.now()-thinkingStarted)/1000)+' sn)';},1000);
+$('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text&&!pendingAttachments.length)return;const key=null;if(!active)fresh();const c=current();const attachmentSummary=pendingAttachments.map(a=>a.name).join(', ');const userLabel=text||(attachmentSummary?'Dosya ekledi: '+attachmentSummary:'');c.messages.push({role:'user',content:userLabel});if(c.messages.length===1)c.title=(text||attachmentSummary||'Dosya').slice(0,34);$('#welcome').style.display='none';add('user',userLabel,c.messages.length-1);$('#prompt').value='';persist();busy=true;$('#send').disabled=true;const waiting=add('assistant','MeteAI düşünüyor… (0 sn)');const thinkingStarted=Date.now();const thinkingTimer=setInterval(()=>{waiting.textContent='MeteAI düşünüyor… ('+Math.floor((Date.now()-thinkingStarted)/1000)+' sn)';},1000);
 try{
 const imageAttachment=pendingAttachments.find(a=>a.kind==='image');
 if(imageAttachment)setPreviousImage(c.id,imageAttachment.data);
@@ -249,7 +248,7 @@ const correctedIntentText=correctTurkishIntentTypos(text);
 const lowerText=correctedIntentText.toLocaleLowerCase('tr-TR');
 const retryImage=/^\s*(tekrar dene|yeniden dene|bir daha dene|tekrar yap|yeniden yap)\s*[.!?]*\s*$/i.test(lowerText);
 if(retryImage && c.lastImageTask){
-  await generateImage(c.lastImageTask.prompt,key,waiting,c,c.lastImageTask.action);
+  await generateImage(c.lastImageTask.prompt,waiting,c,c.lastImageTask.action);
   pendingAttachments=[];renderAttachments();
   return;
 }
@@ -263,7 +262,7 @@ const equationAsImage=/(?:^|\s)\d+\s*[x×*+]\s*\d+\s*=\s*[-+]?\d+/.test(lowerTex
 const lexicalVisualRequest=equationAsImage || (explicitPictureRequest && !/\b(anlat|açıkla|nedir|nasıl|faydası|tarihi)\b/i.test(lowerText)) ||
   (hasVisualStyle && (visualSubject || visualVerb) && hasCreateWord) ||
   (visualSubject && visualVerb && !/\b(anlat|açıkla|hesapla|çöz|nedir|nasıl)\b/i.test(lowerText));
-const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(correctedIntentText+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
+const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(correctedIntentText+(imageAttachment?" [An image is attached; user may be asking to edit it.]":"")) : false;
 const hasPreviousImage=!!getPreviousImage(c.id);
 // Ekleme/değiştirme ifadelerini önceki görsel kaydı olmasa bile görsel isteği say.
 const explicitEditIntent=/\b(buna|bunu|şuna|şunu|önceki|mevcut|bu\s+(?:görsele|resme|fotoğrafa))\b.{0,140}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText)
@@ -280,11 +279,11 @@ if(isVisualRequest){
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:oluştur|üret|yap|çiz)\s*(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*[:：-]?\s*/i,'')
     .replace(/\s+(?:bir\s+)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[.!?]*$/i,'')
     .trim();
-  await generateImage(imagePrompt || correctedIntentText,key,waiting,c,explicitEditIntent && hasPreviousImage ? 'edit' : null);
+  await generateImage(imagePrompt || correctedIntentText,waiting,c,explicitEditIntent && hasPreviousImage ? 'edit' : null);
   pendingAttachments=[];renderAttachments();
   return;
 }
-const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments()}catch(err){const errorText='Görsel işlemi başarısız oldu: '+err.message+'\nGörseli yeniden denemek için aşağıdaki tuşa bas.';waiting.textContent=errorText;const retry=document.createElement('button');retry.type='button';retry.className='msg-action retry';retry.textContent='↻ Tekrar dene';retry.onclick=()=>{if(busy)return;$('#prompt').value='Tekrar dene';$('#form').requestSubmit()};waiting.parentElement.querySelector('.msg-actions')?.append(retry)}finally{clearInterval(thinkingTimer);busy=false;$('#send').disabled=false;$('#prompt').focus()}};
+const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments()}catch(err){const errorText='Görsel işlemi başarısız oldu: '+err.message+'\nGörseli yeniden denemek için aşağıdaki tuşa bas.';waiting.textContent=errorText;const retry=document.createElement('button');retry.type='button';retry.className='msg-action retry';retry.textContent='↻ Tekrar dene';retry.onclick=()=>{if(busy)return;$('#prompt').value='Tekrar dene';$('#form').requestSubmit()};waiting.parentElement.querySelector('.msg-actions')?.append(retry)}finally{clearInterval(thinkingTimer);busy=false;$('#send').disabled=false;$('#prompt').focus()}};
 renderAttachments();
 $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#form').requestSubmit()}});
 load();
