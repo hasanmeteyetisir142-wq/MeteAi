@@ -16,7 +16,86 @@ export default {
         headers: { ...cors, "Content-Type": "image/jpeg", "Cache-Control": "no-store" }
       });
     };
-    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+
+    // Cloudflare kotası dolduğunda AI Horde'un topluluk GPU kuyruğunu kullan.
+    // Anonim erişim ücretsizdir ancak sıra bekleme süresi değişebilir.
+    async function hordeImage(prompt, sourceImage = null) {
+      const payload = {
+        prompt,
+        params: {
+          width: 512,
+          height: 512,
+          steps: 20,
+          cfg_scale: 7,
+          sampler_name: "k_euler",
+          n: 1,
+          ...(sourceImage ? { denoising_strength: 0.58 } : {})
+        },
+        nsfw: false,
+        censor_nsfw: true,
+        trusted_workers: false,
+        r2: true,
+        ...(sourceImage ? { source_image: sourceImage, source_processing: "img2img" } : {})
+      };
+      const headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "apikey": "0000000000",
+        "Client-Agent": "MeteAI:1.0:https://meteai.vercel.app"
+      };
+      const submitted = await fetch("https://aihorde.net/api/v2/generate/async", {
+        method: "POST", headers, body: JSON.stringify(payload)
+      });
+      const job = await submitted.json();
+      if (!submitted.ok || !job.id) {
+        throw new Error(job.message || job.errors?.[0]?.message || "Yedek görsel servisi isteği kabul etmedi.");
+      }
+
+      const deadline = Date.now() + 150000;
+      while (Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 1800));
+        const checkResponse = await fetch("https://aihorde.net/api/v2/generate/check/" + encodeURIComponent(job.id), {
+          headers: { "apikey": "0000000000", "Client-Agent": headers["Client-Agent"] }
+        });
+        const check = await checkResponse.json();
+        if (!checkResponse.ok) throw new Error(check.message || "Yedek görsel servisi kontrol edilemedi.");
+        if (check.faulted) throw new Error("Yedek görsel servisi bu isteği tamamlayamadı.");
+        if (check.done) {
+          const statusResponse = await fetch("https://aihorde.net/api/v2/generate/status/" + encodeURIComponent(job.id), {
+            headers: { "apikey": "0000000000", "Client-Agent": headers["Client-Agent"] }
+          });
+          const status = await statusResponse.json();
+          const imageUrl = status.generations?.[0]?.img;
+          if (!statusResponse.ok || !imageUrl) throw new Error("Yedek servis görsel döndürmedi.");
+          let imageResponse;
+          if (imageUrl.startsWith("data:image/")) {
+            const match = imageUrl.match(/^data:(image\\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+            if (!match) throw new Error("Yedek servis geçersiz görsel verisi döndürdü.");
+            const binary = atob(match[2]);
+            const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+            imageResponse = new Response(bytes, { headers: { "Content-Type": match[1] } });
+          } else {
+            imageResponse = await fetch(imageUrl);
+          }
+          if (!imageResponse.ok) throw new Error("Yedek servisten görsel indirilemedi.");
+          const type = imageResponse.headers.get("content-type") || "image/webp";
+          if (!type.startsWith("image/")) throw new Error("Yedek servis resim yerine farklı veri gönderdi.");
+          return new Response(await imageResponse.arrayBuffer(), {
+            status: 200,
+            headers: { ...cors, "Content-Type": type, "Cache-Control": "no-store", "X-Image-Provider": "AI-Horde" }
+          });
+        }
+      }
+      throw new Error("Yedek görsel kuyruğu çok yoğun. Biraz sonra tekrar dene.");
+    }
+
+    function isDailyQuotaError(error) {
+      const message = String(error?.message || error || "").toLowerCase();
+      return message.includes("4006") || message.includes("used up your daily free allocation") ||
+        message.includes("daily free allocation") || message.includes("neurons") ||
+        message.includes("quota exceeded") || message.includes("daily limit");
+    }
+\n    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
       return json({ name: "MeteAI API", status: "online", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI) });
@@ -33,9 +112,14 @@ export default {
         const body = await request.json();
         const prompt = String(body.prompt || "").trim();
         if (!prompt) return json({ error: "Görsel açıklaması gerekli." }, 400);
-        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 8 });
-        if (!result?.image) return json({ error: "Görsel modeli boş yanıt döndürdü." }, 502);
-        return imageResponse(result.image);
+        try {
+          const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 8 });
+          if (!result?.image) throw new Error("Görsel modeli boş yanıt döndürdü.");
+          return imageResponse(result.image);
+        } catch (error) {
+          if (isDailyQuotaError(error)) return await hordeImage(prompt);
+          throw error;
+        }
       } catch (error) {
         return json({ error: error?.message || "Görsel üretimi başarısız." }, 502);
       }
@@ -63,14 +147,19 @@ export default {
         form.append("width", "1024");
         form.append("height", "1024");
         const serialized = new Response(form);
-        const result = await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b", {
-          multipart: {
-            body: serialized.body,
-            contentType: serialized.headers.get("content-type")
-          }
-        });
-        if (!result?.image) return json({ error: "Görsel düzenleme modeli boş yanıt döndürdü." }, 502);
-        return imageResponse(result.image);
+        try {
+          const result = await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b", {
+            multipart: {
+              body: serialized.body,
+              contentType: serialized.headers.get("content-type")
+            }
+          });
+          if (!result?.image) throw new Error("Görsel düzenleme modeli boş yanıt döndürdü.");
+          return imageResponse(result.image);
+        } catch (error) {
+          if (isDailyQuotaError(error)) return await hordeImage(prompt, imageBase64);
+          throw error;
+        }
       } catch (error) {
         return json({ error: error?.message || "Görsel düzenleme başarısız." }, 502);
       }
