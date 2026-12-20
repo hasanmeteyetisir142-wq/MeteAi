@@ -108,20 +108,41 @@ async function classifyImageAction(prompt,key,hasPrevious){
     return /"action"\s*:\s*"edit"/i.test(raw)?"edit":"create";
   }catch(_){return "create"}
 }
+const SUBJECT_LOCKS=[
+ {re:/\bbiber\b/i,en:"bell pepper"},{re:/\bpatates\b/i,en:"potato"},
+ {re:/\bkedi\b/i,en:"cat"},{re:/\bköpek\b/i,en:"dog"},
+ {re:/\bmuz\b/i,en:"banana"},{re:/\bsakal\b/i,en:"beard"},
+ {re:/\bbıyık\b/i,en:"moustache"},{re:/\bdağ\b/i,en:"mountain"},
+ {re:/\baraba\b/i,en:"car"},{re:/\brobot\b/i,en:"robot"},
+ {re:/\bejderha\b/i,en:"dragon"},{re:/\bçiçek\b/i,en:"flower"},
+ {re:/\btavşan\b/i,en:"rabbit"},{re:/\bkuş\b/i,en:"bird"},
+ {re:/\bgezegen\b/i,en:"planet"},{re:/\btelefon\b/i,en:"telephone"},
+ {re:/\bköprü\b/i,en:"bridge"},{re:/\bev\b/i,en:"house"},
+ {re:/\bdeniz\b/i,en:"sea"},{re:/\bpizza\b/i,en:"pizza"},
+ {re:/\bhamburger\b/i,en:"hamburger"}
+];
+function findLockedSubject(text){
+ const t=text.toLocaleLowerCase('tr-TR');
+ return SUBJECT_LOCKS.find(x=>x.re.test(t))||null;
+}
 async function generateImage(prompt, key, bubble, chat){
   const previousImage=getPreviousImage(chat.id);
   const action=await classifyImageAction(prompt,key,!!previousImage);
   bubble.textContent=action==='edit'?'Önceki görsel korunarak düzenleme hazırlanıyor…':'Yeni görsel hazırlanıyor…';
   let imagePrompt=prompt;
+  const lockedSubject=findLockedSubject(prompt);
   try{
     const director=action==='edit'
       ? "You are editing an existing image. Write a precise English image-edit instruction. Preserve the exact same main subject, identity, composition, camera angle, style, lighting, background, and ALL details already present. Apply ONLY the change requested by the user. Do not remove or alter previous additions. Do not recreate the scene from scratch. The edit must be additive and cumulative. Output only the instruction."
-      : "You are an expert image prompt writer. Turn the user's request into a detailed English prompt for a new image. Keep the exact requested subject and attributes; never substitute it with a related object. Make the subject clear, centered and high quality. Output only the prompt.";
+      : "Translate the user's image request faithfully into a detailed English image prompt. Preserve the exact named object. Never substitute it with a similar object, another food, animal, or landscape. Output only the prompt.";
     const prep=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
       messages:[{role:'system',content:director},{role:'user',content:prompt}],temperature:0.2,max_completion_tokens:350
     })});
     if(prep.ok){const pd=await prep.json();const translated=pd.choices?.[0]?.message?.content?.trim();if(translated)imagePrompt=translated;}
   }catch(_){}
+  if(action==='create' && lockedSubject){
+    imagePrompt="MANDATORY SUBJECT: "+lockedSubject.en+". Depict ONLY this requested main subject. It must be clearly recognizable as "+lockedSubject.en+". Do not substitute, reinterpret, or replace it with any other object. User's original request: "+prompt+". Additional visual details: "+imagePrompt;
+  }
   bubble.textContent=action==='edit'?'Önceki görsel düzenleniyor…':'MeteAI görseli oluşturuyor…';
   const endpoint=action==='edit'?IMAGE_API.replace('/generations','/edits'):IMAGE_API;
   const payload=action==='edit'
