@@ -46,11 +46,12 @@ const $=s=>document.querySelector(s);let chats=[],active=null,busy=false;
 async function generateImage(prompt, key, bubble, chat){
   bubble.textContent='MeteAI görseli oluşturuyor…';
   const r=await fetch(IMAGE_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({prompt})});
-  let data;try{data=await r.json()}catch{throw new Error('Görsel sunucusundan geçersiz yanıt geldi.')}
-  if(!r.ok)throw new Error(data.error||('Görsel API hatası: '+r.status));
-  const encoded=data.data?.[0]?.b64_json;if(!encoded)throw new Error('Görsel yanıtı bulunamadı.');
+  if(!r.ok){let msg='Görsel üretimi başarısız ('+r.status+')';try{const e=await r.json();msg=e.error||msg}catch{}throw new Error(msg)}
+  const blob=await r.blob();
+  if(!blob.type.startsWith('image/'))throw new Error('Sunucu görsel yerine farklı bir yanıt gönderdi.');
+  const imageUrl=URL.createObjectURL(blob);
   bubble.textContent='Görsel hazır: '+prompt;
-  const img=document.createElement('img');img.className='generated-image';img.alt=prompt;img.src='data:image/png;base64,'+encoded;bubble.append(img);
+  const img=document.createElement('img');img.className='generated-image';img.alt=prompt;img.src=imageUrl;img.onload=()=>URL.revokeObjectURL(imageUrl);bubble.append(img);
   chat.messages.push({role:'assistant',content:'Görsel oluşturuldu: '+prompt});persist();
 }
 function load(){try{chats=JSON.parse(localStorage.getItem('meteai_chats')||'[]')}catch{chats=[]}active=chats[0]?.id||null;renderHistory();if(active)renderChat();if(!sessionStorage.getItem('meteai_key'))$('#modal').classList.add('show')}
@@ -65,7 +66,7 @@ $('#keyBtn').onclick=keyDialog;$('#saveKey').onclick=()=>{const k=$('#apiKey').v
 function newChat(){fresh()}$('#newChat').onclick=newChat;$('#mobileNew').onclick=newChat;
 $('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text)return;const key=sessionStorage.getItem('meteai_key');if(!key){keyDialog();return}if(!active)fresh();const c=current();c.messages.push({role:'user',content:text});if(c.messages.length===1)c.title=text.slice(0,34);$('#welcome').style.display='none';add('user',text);$('#prompt').value='';persist();busy=true;$('#send').disabled=true;const waiting=add('assistant','MeteAI düşünüyor…');
 try{
-const imageMatch=text.match(/^(?:görsel|resim|fotoğraf)\s*(?:oluştur|üret|çiz)\s*[:：-]?\s*(.+)$/i);
+const imageMatch=text.match(/^(?:(?:bana\\s+)?(?:bir\\s+)?(?:görsel|resim|fotoğraf)\\s*(?:oluştur|üret|yap|çiz)|(?:oluştur|üret|çiz)\\s+(?:bir\\s+)?(?:görsel|resim|fotoğraf))\\s*[:：-]?\\s*(.+)$/i);
 if(imageMatch){await generateImage(imageMatch[1],key,waiting,c);return}
 const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist()}catch(err){waiting.textContent='Hata: '+err.message+'\nAPI anahtarını ve Worker bağlantısını kontrol et.'}finally{busy=false;$('#send').disabled=false;$('#prompt').focus()}};
 $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#form').requestSubmit()}});
