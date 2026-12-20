@@ -96,7 +96,9 @@ async function detectImageIntent(text,key){
 async function classifyImageAction(prompt,key,hasPrevious){
   if(!hasPrevious)return "create";
   if(/\b(yeni|başka|farklı|sıfırdan)\b.*\b(görsel|resim|fotoğraf|çiz|oluştur|üret|yap)\b/i.test(prompt))return "create";
-  if(/\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült|arka planını değiştir)\b/i.test(prompt) || /\b(bunu|şunu|ona|önceki|aynı)\b.*\b(yap|et|çevir|dönüştür|göster)\b/i.test(prompt))return "edit";
+  // Önceki görsel varken kısa devam komutları yeni görsel değil, düzenlemedir.
+  if(/^\s*(?:biraz\s+)?(?:daha|azıcık\s+daha)\s+[\p{L}ıİğĞüÜşŞöÖçÇ\s-]{2,45}[.!?]*\s*$/iu.test(prompt))return "edit";
+  if(/\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült|arka planını değiştir|daha resmi|daha sevimli|daha gerçekçi|daha komik|daha renkli|daha sade)\b/i.test(prompt) || /\b(bunu|şunu|ona|önceki|aynı)\b.*\b(yap|et|çevir|dönüştür|göster)\b/i.test(prompt))return "edit";
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
       messages:[
@@ -189,7 +191,9 @@ const visualVerb=/\b(yap|yapabilir misin|çiz|resmet|oluştur|üret|istiyorum|g�
 const isShortCreation=text.trim().split(/\s+/).length<=9 && visualVerb && !/\b(neden|nasıl|ne zaman|kaç|kim|nerede|anlat|açıkla|öğret|hesapla|çevir|düzelt)\b/i.test(lowerText);
 const lexicalVisualRequest=hasImageWord || (hasVisualStyle && (visualSubject || visualVerb)) || (visualSubject && (visualVerb || hasCreateWord)) || isShortCreation;
 const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(text+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
-const isVisualRequest=lexicalVisualRequest || aiVisualRequest || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(text));
+const hasPreviousImage=!!getPreviousImage(c.id);
+const followupImageEdit=hasPreviousImage && /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text);
+const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(text));
 if(isVisualRequest){
   const imagePrompt=text
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[:：-]?\s*/i,'')
