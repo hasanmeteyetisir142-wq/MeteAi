@@ -297,12 +297,12 @@ if(retryImage && c.lastImageTask){
   return;
 }
 
-const isVideoRequest=/\\b(video|videoyu|videosu|klip|hareketli\\s+(?:görsel|resim))\\b/i.test(lowerText) &&
-  /\\b(yap|oluştur|üret|hazırla|çiz|dönüştür|animasyon|canlandır)\\b/i.test(lowerText);
+const isVideoRequest=/\b(video|videoyu|videosu|klip|hareketli\s+(?:görsel|resim))\b/i.test(lowerText) &&
+  /\b(yap|oluştur|üret|hazırla|çiz|dönüştür|animasyon|canlandır)\b/i.test(lowerText);
 if(isVideoRequest){
   const videoPrompt=correctedIntentText
-    .replace(/\\b(?:bana\\s*)?(?:bir\\s*)?(?:video|klip)\\s*(?:oluştur|üret|yap|hazırla)\\b/ig,'')
-    .replace(/\\s+/g,' ').trim() || correctedIntentText;
+    .replace(/\b(?:bana\s*)?(?:bir\s*)?(?:video|klip)\s*(?:oluştur|üret|yap|hazırla)\b/ig,'')
+    .replace(/\s+/g,' ').trim() || correctedIntentText;
   await generateVideo(videoPrompt,waiting,c,imageAttachment?.data||null);
   pendingAttachments=[];renderAttachments();
   return;
