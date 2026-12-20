@@ -88,7 +88,7 @@ function correctTurkishIntentTypos(value){
     'duzenle':'düzenle','degistir':'değiştir','renklendir':'renklendir',
     'gercekci':'gerçekçi','fotograf':'fotoğraf','seker':'şeker'
   };
-  return String(value||'').replace(/[\\p{L}\\p{N}ıİğĞüÜşŞöÖçÇ]+/giu,word=>{
+  return String(value||'').replace(/[\p{L}\p{N}ıİğĞüÜşŞöÖçÇ]+/giu,word=>{
     const lower=word.toLocaleLowerCase('tr-TR');
     return fixes[lower]||word;
   });
