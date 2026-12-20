@@ -69,7 +69,7 @@ export default {
           if (!statusResponse.ok || !imageUrl) throw new Error("Yedek servis görsel döndürmedi.");
           let imageResponse;
           if (imageUrl.startsWith("data:image/")) {
-            const match = imageUrl.match(/^data:(image\\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+            const match = imageUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
             if (!match) throw new Error("Yedek servis geçersiz görsel verisi döndürdü.");
             const binary = atob(match[2]);
             const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
