@@ -150,6 +150,7 @@ function findLockedSubject(text){
 async function generateImage(prompt, key, bubble, chat, forcedAction=null){
   const previousImage=getPreviousImage(chat.id);
   const action=forcedAction || await classifyImageAction(prompt,key,!!previousImage);
+  if(action==='edit' && !previousImage) throw new Error('Düzenlenecek önceki görsel bu sohbet oturumunda bulunamadı. Önceki görseli aynı sohbette yeniden açıp tekrar dene.');
   chat.lastImageTask={prompt,action};persist();
   bubble.textContent=action==='edit'?'Önceki görsel korunarak düzenleme hazırlanıyor…':'Yeni görsel hazırlanıyor…';
   let imagePrompt=prompt;
@@ -238,7 +239,7 @@ if(isVisualRequest){
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:oluştur|üret|yap|çiz)\s*(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*[:：-]?\s*/i,'')
     .replace(/\s+(?:bir\s+)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[.!?]*$/i,'')
     .trim();
-  await generateImage(imagePrompt || correctedIntentText,key,waiting,c);
+  await generateImage(imagePrompt || correctedIntentText,key,waiting,c,explicitEditIntent && hasPreviousImage ? 'edit' : null);
   pendingAttachments=[];renderAttachments();
   return;
 }
