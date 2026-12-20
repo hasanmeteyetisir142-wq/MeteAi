@@ -2,6 +2,9 @@ name = "meteai-api"
 main = "meteai.js"
 compatibility_date = "2026-12-20"
 
+[ai]
+binding = "AI"
+
 [[ratelimits]]
 name = "RATE_LIMITER"
 namespace_id = "2026122091"
