@@ -225,7 +225,7 @@ const lexicalVisualRequest=equationAsImage || (explicitPictureRequest && !/\b(an
 const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(correctedIntentText+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
 const hasPreviousImage=!!getPreviousImage(c.id);
 // Ekleme/değiştirme ifadelerini önceki görsel kaydı olmasa bile görsel isteği say.
-const explicitEditIntent=/\b(buna|bunu|şuna|şunu|önceki|mevcut)\b.{0,100}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText)
+const explicitEditIntent=/\b(buna|bunu|şuna|şunu|önceki|mevcut|bu\s+(?:görsele|resme|fotoğrafa))\b.{0,140}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText)
   || /\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText);
 const followupImageEdit=explicitEditIntent || (hasPreviousImage && (
   /\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText) ||
