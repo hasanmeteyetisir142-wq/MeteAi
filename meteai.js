@@ -80,11 +80,18 @@ export default {
     if (request.method === "GET" && url.pathname === "/") {
       return json({ name: "MeteAI API", status: "online", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI) });
     }
-    const auth = request.headers.get("Authorization") || "";
-    if (!env.METEAI_API_KEY || auth !== "Bearer " + env.METEAI_API_KEY) {
-      return json({ error: "Yetkisiz. API anahtarını kontrol et." }, 401);
-    }
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+    // Public API access is protected by a Cloudflare Rate Limiting binding.
+    // Configure RATE_LIMITER in Worker settings (10 requests / 60 seconds per IP).
+    if (!env.RATE_LIMITER) {
+      return json({ error: "API güvenlik sınırı henüz yapılandırılmadı. Lütfen daha sonra tekrar deneyin." }, 503);
+    }
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const rate = await env.RATE_LIMITER.limit({ key: clientIp });
+    if (!rate.success) {
+      return json({ error: "Çok fazla istek gönderildi. Lütfen biraz bekleyip tekrar dene." }, 429);
+    }
 
     if (url.pathname === "/v1/images/generations") {
       if (!env.AI) return json({ error: "Cloudflare Workers AI binding (AI) ayarlanmamış." }, 503);
