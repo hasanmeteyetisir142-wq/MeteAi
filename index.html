@@ -13,7 +13,7 @@
 <aside class="side"><div class="brand">Mete<span>AI</span></div><button class="new" id="newChat">＋ Yeni sohbet</button><div class="hint">SOHBETLER</div><div class="history" id="history"></div><div class="sidebottom"><div class="hint">MeteAI • HasanKod tarafından geliştirildi</div><button id="keyBtn" style="width:100%;margin-top:10px">API anahtarını ayarla</button></div></aside>
 <main class="main"><header class="top"><div><button class="mobile" id="mobileNew">＋</button> <b>MeteAI</b></div><div style="display:flex;align-items:center;gap:10px"><button id="keyBtnTop" type="button" style="padding:7px 10px;font-size:12px">🔑 API anahtarı</button><div class="status">● MeteAI hazır · HasanKod</div></div></header>
 <section class="chat" id="chat"><div class="welcome" id="welcome"><h1>Merhaba, ben <span style="color:var(--accent)">MeteAI</span>.</h1><p>Bugün ne üzerinde birlikte çalışalım?</p></div><div class="messages" id="messages"></div></section>
-<div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Resim veya kod dosyası ekle">📎</button><input id="fileInput" type="file" accept="image/*,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><button type="button" id="imageMode" title="Görsel üretme modunu aç/kapat">🖼</button><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
+<div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Resim veya kod dosyası ekle">📎</button><input id="fileInput" type="file" accept="image/*,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
 <div class="modal" id="modal"><div class="dialog"><h2>API anahtarı</h2><p>Cloudflare'da oluşturduğun METEAI_API_KEY değerini buraya gir. Anahtar yalnızca bu tarayıcı oturumunda tutulur; sohbete veya GitHub'a kaydedilmez.</p><input id="apiKey" type="password" autocomplete="off" placeholder="MeteAI API anahtarın"><button id="saveKey">Kaydet</button> <button id="closeModal">Kapat</button></div></div>
 <script>
 const API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/chat/completions';
@@ -30,7 +30,7 @@ Hata bildirildiğinde kullanıcıyı suçlama; hatanın olası nedenini açıkla
 GÖRSEL
 Kullanıcı bir görsel oluşturulmasını, çizilmesini veya üretilmesini istediğinde internet araması yapma, stok görsel bulma, mevcut görsellere bağlantı verme veya başka siteye yönlendirme.
 İstenen şey internette mevcut olsa bile kullanıcının tarifine göre yeni ve özgün bir görseli sıfırdan üret. İstenen şey hayalî, sıra dışı veya gerçekte bulunmayan bir şey olsa bile görsel üretim API'sini kullanarak oluşturmaya çalış.
-Bu arayüzde görsel üretimi, sohbet modelinden ayrı API üzerinden yapılır. Kullanıcı görsel istediğinde arayüzdeki Görsel modunu kullanmasını sağla; görsel üretimini sohbet yanıtıyla taklit etme.
+Bu arayüzde görsel üretimi, sohbet modelinden ayrı API üzerinden yapılır. Kullanıcının görsel isteğini mesajından otomatik algıla; görsel modu düğmesine ihtiyaç duyma. Görsel üretimini sohbet yanıtıyla taklit etme.
 Görselin gerçekten üretildiğini yalnızca API başarılı bir resim dosyası döndürdüğünde söyle.
 Görsel API'si hata verirse kullanıcıya gerçek hata mesajını bildir; stok görsel veya başka site önermeye çalışma.
 Görsel isteği için asla sahte URL, OpenAI bağlantısı, API adresi, Markdown görsel bağlantısı veya kod üretme. Görsel yalnızca arayüzün gerçek görsel üretim API'si üzerinden oluşturulur. Kullanıcı "anime şeklinde biber yap", "biber çiz", "3D kedi yap" gibi doğal veya eksik ifadeler kullandığında da bunu görsel isteği olarak anla.
@@ -45,11 +45,10 @@ ChatGPT, Gemini ve Claude modellerinin birlikte kullanıldığını ancak sunucu
 Şu anda yalnızca bağlı modelin yanıt verdiğini biliyorsan üç modelin birlikte çalıştığını iddia etme.
 `;
 const IMAGE_API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/images/generations';
-const $=s=>document.querySelector(s);let chats=[],active=null,busy=false,imageMode=false,pendingAttachments=[];const imageMemory=new Map();
+const $=s=>document.querySelector(s);let chats=[],active=null,busy=false,pendingAttachments=[];const imageMemory=new Map();
 function getPreviousImage(id){return imageMemory.get(id)||sessionStorage.getItem('meteai_image_'+id)||null}
 function setPreviousImage(id,data){imageMemory.set(id,data);try{sessionStorage.setItem('meteai_image_'+id,data)}catch(_){}}
 async function imageToReferenceDataUrl(blob){const bitmap=await createImageBitmap(blob);const scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();return canvas.toDataURL('image/jpeg',0.82)}
-$('#imageMode').onclick=()=>{imageMode=!imageMode;$('#imageMode').style.background=imageMode?'#314b7b':'';$('#imageMode').textContent=imageMode?'🖼 Görsel modu açık':'🖼 Görsel';$('#prompt').placeholder=imageMode?'Oluşturulacak görseli tarif et...':"MeteAI'ye mesaj yaz...";$('#prompt').focus()};
 
 function renderAttachments(){
  const el=$('#attachmentList');el.innerHTML='';
@@ -96,6 +95,8 @@ async function detectImageIntent(text,key){
 }
 async function classifyImageAction(prompt,key,hasPrevious){
   if(!hasPrevious)return "create";
+  if(/\b(yeni|başka|farklı|sıfırdan)\b.*\b(görsel|resim|fotoğraf|çiz|oluştur|üret|yap)\b/i.test(prompt))return "create";
+  if(/\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült|arka planını değiştir)\b/i.test(prompt) || /\b(bunu|şunu|ona|önceki|aynı)\b.*\b(yap|et|çevir|dönüştür|göster)\b/i.test(prompt))return "edit";
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
       messages:[
@@ -189,14 +190,14 @@ const isShortCreation=text.trim().split(/\s+/).length<=9 && visualVerb && !/\b(n
 const lexicalVisualRequest=hasImageWord || (hasVisualStyle && (visualSubject || visualVerb)) || (visualSubject && (visualVerb || hasCreateWord)) || isShortCreation;
 const aiVisualRequest=(!imageMode && !lexicalVisualRequest) ? await detectImageIntent(text+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
 const isVisualRequest=lexicalVisualRequest || aiVisualRequest || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(text));
-if(imageMode || isVisualRequest){
+if(isVisualRequest){
   const imagePrompt=text
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[:：-]?\s*/i,'')
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:oluştur|üret|yap|çiz)\s*(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*[:：-]?\s*/i,'')
     .replace(/\s+(?:bir\s+)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[.!?]*$/i,'')
     .trim();
   await generateImage(imagePrompt || text,key,waiting,c);
-  imageMode=false;$('#imageMode').style.background='';$('#imageMode').textContent='🖼';$('#prompt').placeholder="MeteAI'ye mesaj yaz...";pendingAttachments=[];renderAttachments();
+  pendingAttachments=[];renderAttachments();
   return;
 }
 const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments()}catch(err){waiting.textContent='Hata: '+err.message+'\nAPI anahtarını ve Worker bağlantısını kontrol et.'}finally{busy=false;$('#send').disabled=false;$('#prompt').focus()}};
