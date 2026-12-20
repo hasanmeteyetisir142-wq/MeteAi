@@ -37,7 +37,7 @@ Görsel isteği için asla sahte URL, OpenAI bağlantısı, API adresi, Markdown
 
 OYUN VE DOSYA
 Kullanıcı oyun istediğinde yalnızca kod döküp işi bitmiş gibi sunma.
-Bu arayüzde dosya oluşturma/çalıştırma aracı yoksa bunu açıkça belirt; mümkünse tek dosyalık, tarayıcıda çalıştırılabilir HTML oyununu eksiksiz kod olarak hazırla ve nasıl çalıştırılacağını anlat.
+Kullanıcı kod veya metin dosyası eklediyse dosya içeriği mesaj bağlamına eklenir; dosyayı gerçekten inceleyip ona göre yanıt ver. Bu arayüzde dosya oluşturma/çalıştırma aracı yoksa bunu açıkça belirt; mümkünse tek dosyalık, tarayıcıda çalıştırılabilir HTML oyununu eksiksiz kod olarak hazırla ve nasıl çalıştırılacağını anlat.
 Oyun kodunu test etmediysen test edildiğini söyleme. Dosya veya canlı demo oluşturulmadıysa oluşturulduğunu iddia etme.
 
 KARMA MODEL SİSTEMİ
@@ -105,7 +105,7 @@ async function classifyImageAction(prompt,key,hasPrevious){
     })});
     if(!r.ok)return "create";
     const d=await r.json(),raw=d.choices?.[0]?.message?.content||'';
-    return /"action"\\s*:\\s*"edit"/i.test(raw)?"edit":"create";
+    return /"action"\s*:\s*"edit"/i.test(raw)?"edit":"create";
   }catch(_){return "create"}
 }
 async function generateImage(prompt, key, bubble, chat){
@@ -150,13 +150,13 @@ function renderChat(){const c=current();$('#messages').innerHTML='';$('#welcome'
 function keyDialog(){$('#apiKey').value='';$('#modal').classList.add('show')}
 $('#keyBtn').onclick=keyDialog;$('#saveKey').onclick=()=>{const k=$('#apiKey').value.trim();if(!k)return alert('API anahtarını gir.');sessionStorage.setItem('meteai_key',k);$('#modal').classList.remove('show')};$('#closeModal').onclick=()=>$('#modal').classList.remove('show');
 function newChat(){fresh()}$('#newChat').onclick=newChat;$('#mobileNew').onclick=newChat;
-$('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text)return;const key=sessionStorage.getItem('meteai_key');if(!key){keyDialog();return}if(!active)fresh();const c=current();c.messages.push({role:'user',content:text});if(c.messages.length===1)c.title=text.slice(0,34);$('#welcome').style.display='none';add('user',text);$('#prompt').value='';persist();busy=true;$('#send').disabled=true;const waiting=add('assistant','MeteAI düşünüyor…');
+$('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text&&!pendingAttachments.length)return;const key=sessionStorage.getItem('meteai_key');if(!key){keyDialog();return}if(!active)fresh();const c=current();const attachmentSummary=pendingAttachments.map(a=>a.name).join(', ');const userLabel=text||(attachmentSummary?'Dosya ekledi: '+attachmentSummary:'');c.messages.push({role:'user',content:userLabel});if(c.messages.length===1)c.title=(text||attachmentSummary||'Dosya').slice(0,34);$('#welcome').style.display='none';add('user',userLabel);$('#prompt').value='';persist();busy=true;$('#send').disabled=true;const waiting=add('assistant','MeteAI düşünüyor…');
 try{
 const imageAttachment=pendingAttachments.find(a=>a.kind==='image');
 if(imageAttachment)setPreviousImage(c.id,imageAttachment.data);
-const codeContext=pendingAttachments.filter(a=>a.kind==='code').map(a=>'[Eklenen dosya: '+a.name+']\\n'+a.content).join('\\n\\n');
+const codeContext=pendingAttachments.filter(a=>a.kind==='code').map(a=>'[Eklenen dosya: '+a.name+']\n'+a.content).join('\n\n');
 const imageContext=imageAttachment?'[Kullanıcı bir görsel dosyası ekledi: '+imageAttachment.name+']':'';
-const fullUserText=[text,codeContext,imageContext].filter(Boolean).join('\\n\\n');
+const fullUserText=[text,codeContext,imageContext].filter(Boolean).join('\n\n');
 c.messages[c.messages.length-1].content=fullUserText;
 const lowerText=text.toLocaleLowerCase('tr-TR');
 const hasImageWord=['görsel','resim','fotoğraf','image','picture','çizim','resmini','fotoğrafını'].some(word=>lowerText.includes(word));
@@ -175,7 +175,7 @@ if(imageMode || isVisualRequest){
     .replace(/\s+(?:bir\s+)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[.!?]*$/i,'')
     .trim();
   await generateImage(imagePrompt || text,key,waiting,c);
-  imageMode=false;$('#imageMode').style.background='';$('#imageMode').textContent='🖼 Görsel';$('#prompt').placeholder="MeteAI'ye mesaj yaz...";
+  imageMode=false;$('#imageMode').style.background='';$('#imageMode').textContent='🖼';$('#prompt').placeholder="MeteAI'ye mesaj yaz...";pendingAttachments=[];renderAttachments();
   return;
 }
 const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments()}catch(err){waiting.textContent='Hata: '+err.message+'\nAPI anahtarını ve Worker bağlantısını kontrol et.'}finally{busy=false;$('#send').disabled=false;$('#prompt').focus()}};
