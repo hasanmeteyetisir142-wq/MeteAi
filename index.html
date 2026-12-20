@@ -99,9 +99,10 @@ const lowerText=text.toLocaleLowerCase('tr-TR');
 const hasImageWord=['görsel','resim','fotoğraf','image','picture','çizim','resmini','fotoğrafını'].some(word=>lowerText.includes(word));
 const hasCreateWord=['oluştur','üret','yap','çiz','resmet','generate','create','draw','istiyorum'].some(word=>lowerText.includes(word));
 const hasVisualStyle=['anime','manga','çizgi film','karikatür','3d','3 boyutlu','pixel art','illüstrasyon','illustration','suluboya','yağlı boya','gerçekçi','fotogerçekçi'].some(word=>lowerText.includes(word));
-const visualSubject=['biber','patates','kedi','köpek','ejderha','karakter','robot','araba','insan','canavar','çiçek','manzara','gezegen','uzaylı','tavşan','kuş'].some(word=>lowerText.includes(word));
-const visualVerb=/\b(yap|yapabilir misin|çiz|resmet|oluştur|üret|istiyorum|göster)\b/i.test(lowerText);
-const isVisualRequest=hasImageWord || (hasVisualStyle && (visualSubject || visualVerb)) || (visualSubject && visualVerb);
+const visualSubject=['biber','patates','kedi','köpek','ejderha','karakter','robot','araba','insan','canavar','çiçek','manzara','gezegen','uzaylı','tavşan','kuş','sakal','bıyık','saç','peruk','gözlük','şapka','kıyafet','elbise','ayakkabı','yüz','portre','logo','amblem','ev','bina','ağaç','çiçek','dağ','deniz','gezegen','gezegen','oyuncak','telefon','bilgisayar','pasta','kek','hamburger','pizza'].some(word=>lowerText.includes(word));
+const visualVerb=/\b(yap|yapabilir misin|çiz|resmet|oluştur|üret|istiyorum|göster|tasarla|hazırla)\b/i.test(lowerText);
+const isShortCreation=text.trim().split(/\s+/).length<=9 && visualVerb && !/\b(neden|nasıl|ne zaman|kaç|kim|nerede|anlat|açıkla|öğret|hesapla|çevir|düzelt)\b/i.test(lowerText);
+const isVisualRequest=hasImageWord || (hasVisualStyle && (visualSubject || visualVerb)) || (visualSubject && visualVerb) || isShortCreation;
 if(imageMode || (isVisualRequest && (hasCreateWord || hasImageWord || hasVisualStyle))){
   const imagePrompt=text
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[:：-]?\s*/i,'')
