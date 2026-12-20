@@ -240,9 +240,9 @@ async function generateVideo(prompt,bubble,chat,sourceImage=null){
   bubble.textContent='Video modeli ve GPU uyumluluğu kontrol ediliyor…';
   try{
     const lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/diffusers@0.0.1-preview.1');
-    const {WanPipeline,Generator,export_to_video}=lib;
+    const {DiffusionPipeline,WanPipeline,Generator,export_to_video}=lib;
     if(!WanPipeline||!Generator||!export_to_video)throw new Error('Diffusers.js video bileşenleri yüklenemedi.');
-    const availability=await WanPipeline.checkAvailability(modelId);
+    const availability=await DiffusionPipeline.checkAvailability(modelId);
     if(!availability.ok)throw new Error('Bu cihaz model için uygun görünmüyor: '+(availability.reason||'GPU/bellek uyumluluğu başarısız.'));
     if(!localWanPipe){
       bubble.textContent='Wan 2.1 modeli indiriliyor ve GPU belleğine hazırlanıyor. İlk indirme birkaç GB sürebilir; sayfayı kapatma…';
