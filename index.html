@@ -66,12 +66,14 @@ $('#keyBtn').onclick=keyDialog;$('#saveKey').onclick=()=>{const k=$('#apiKey').v
 function newChat(){fresh()}$('#newChat').onclick=newChat;$('#mobileNew').onclick=newChat;
 $('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text)return;const key=sessionStorage.getItem('meteai_key');if(!key){keyDialog();return}if(!active)fresh();const c=current();c.messages.push({role:'user',content:text});if(c.messages.length===1)c.title=text.slice(0,34);$('#welcome').style.display='none';add('user',text);$('#prompt').value='';persist();busy=true;$('#send').disabled=true;const waiting=add('assistant','MeteAI düşünüyor…');
 try{
-const imageIntent=/(?:\\b(?:görsel|resim|fotoğraf|image)\\b.*\\b(?:oluştur|üret|yap|çiz|generate|create|draw)\\b|\\b(?:oluştur|üret|yap|çiz|generate|create|draw)\\b.*\\b(?:görsel|resim|fotoğraf|image)\\b)/i.test(text);
-if(imageIntent){
+const lowerText=text.toLocaleLowerCase('tr-TR');
+const hasImageWord=['görsel','resim','fotoğraf','image','picture'].some(word=>lowerText.includes(word));
+const hasCreateWord=['oluştur','üret','yap','çiz','generate','create','draw'].some(word=>lowerText.includes(word));
+if(hasImageWord && hasCreateWord){
   const imagePrompt=text
-    .replace(/^\\s*(?:lütfen\\s*)?(?:bana\\s*)?(?:bir\\s*)?(?:görsel|resim|fotoğraf)(?:i)?\\s*(?:oluştur|üret|yap|çiz)\\s*[:：-]?\\s*/i,'')
-    .replace(/^\\s*(?:lütfen\\s*)?(?:bana\\s*)?(?:bir\\s*)?(?:oluştur|üret|yap|çiz)\\s*(?:bir\\s*)?(?:görsel|resim|fotoğraf)(?:i)?\\s*[:：-]?\\s*/i,'')
-    .replace(/\\s+(?:bir\\s+)?(?:görsel|resim|fotoğraf)(?:i)?\\s*(?:oluştur|üret|yap|çiz)\\s*[.!?]*$/i,'')
+    .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[:：-]?\s*/i,'')
+    .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:oluştur|üret|yap|çiz)\s*(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*[:：-]?\s*/i,'')
+    .replace(/\s+(?:bir\s+)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[.!?]*$/i,'')
     .trim();
   await generateImage(imagePrompt || text,key,waiting,c);
   return;
