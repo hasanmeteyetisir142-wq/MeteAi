@@ -81,12 +81,9 @@ $('#fileInput').onchange=async()=>{
 
 function correctTurkishIntentTypos(value){
   const fixes={
-    'yp':'yap','yappp':'yap','ciz':'çiz','resm':'resim','gorsel':'görsel',
-    'kiyafeli':'kıyafetli','kiyfetli':'kıyafetli','kiyafet':'kıyafet',
-    'bibber':'biber','biberi':'biber','kedii':'kedi','kopek':'köpek',
-    'sakal':'sakal','biyik':'bıyık','olustur':'oluştur','olustur':'oluştur',
-    'duzenle':'düzenle','degistir':'değiştir','renklendir':'renklendir',
-    'gercekci':'gerçekçi','fotograf':'fotoğraf','seker':'şeker'
+    'yp':'yap','ysp':'yap','yağ':'yap','yappp':'yap','yapppp':'yap','ciz':'çiz','resm':'resim','resni':'resmi','gorsel':'görsel',
+    'kiyafeli':'kıyafetli','kiyfetli':'kıyafetli','kiyafetlii':'kıyafetli','bibber':'biber','biberi':'biber','kedii':'kedi','kopek':'köpek','footbol':'futbol','futboll':'futbol',
+    'sakal':'sakal','biyik':'bıyık','olustur':'oluştur','duzenle':'düzenle','degistir':'değiştir','renklendir':'renklendir','gercekci':'gerçekçi','fotograf':'fotoğraf','seker':'şeker','detyaı':'detayı'
   };
   return String(value||'').replace(/[\p{L}\p{N}ıİğĞüÜşŞöÖçÇ]+/giu,word=>{
     const lower=word.toLocaleLowerCase('tr-TR');
@@ -94,17 +91,21 @@ function correctTurkishIntentTypos(value){
   });
 }
 async function detectImageIntent(text,key){
+  const normalized=correctTurkishIntentTypos(text).toLocaleLowerCase('tr-TR').trim();
+  if(/(?:^|\\s)\\d+\\s*[x×*+]\\s*\\d+\\s*=/.test(normalized) ||
+     /\\b(anlat|açıkla|öğret|hesapla|çöz|nedir|nasıl|neden|kaç|kim|nerede|ne zaman)\\b/i.test(normalized)) return false;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
       messages:[
-        {role:'system',content:'Classify whether the user is asking to CREATE, DRAW, GENERATE, or EDIT an image/picture/illustration. Return only JSON: {"image_request":true} or {"image_request":false}. Be robust to Turkish, typos, slang, short/incomplete commands and omitted words. Examples true: "kedi yap", "siyah sakal yap", "anime şeklinde biber", "bi ejderha çiz", "bana dağ resmi", "şunu kırmızı yap" (when image context is explicit). Examples false: "sakal nasıl çıkar", "biberin faydaları", "kedi beslemek zor mu", "dağlar nasıl oluşur". Do not classify ordinary questions or requests for explanations as image generation.'},
-        {role:'user',content:text}
-      ],temperature:0,max_completion_tokens:40
+        {role:'system',content:'Strict image-intent classifier. Return exactly {"image_request":true} or {"image_request":false}. TRUE only for a real request to create/draw/generate/show an image or edit the current image. Understand colloquial Turkish and typos. FALSE for greetings, explanations, facts, sports/game questions, math, calculations and text-only tasks. TRUE examples: "bana biber yap", "domates yiyen insanın resmini yap", "anime kedi çiz", "yüzen panda resmi üret", "şu resme gözlük ekle". FALSE examples: "2*2=5 yap", "futbol oyununu anlat", "naber", "biberin faydaları", "sakal nasıl çıkar". Never infer image generation from the word yap alone.'},
+        {role:'user',content:normalized}
+      ],temperature:0,max_completion_tokens:60
     })});
     if(!r.ok)return false;
-    const d=await r.json();
-    const raw=d.choices?.[0]?.message?.content||'';
-    return /"image_request"\s*:\s*true/i.test(raw);
+    const d=await r.json(),raw=String(d.choices?.[0]?.message?.content||'').trim();
+    try{return JSON.parse(raw).image_request===true;}catch(_){
+      return /"image_request"\\s*:\\s*true/i.test(raw) && !/"image_request"\\s*:\\s*false/i.test(raw);
+    }
   }catch(_){return false}
 }
 async function classifyImageAction(prompt,key,hasPrevious){
@@ -198,17 +199,19 @@ const fullUserText=[text,codeContext,imageContext].filter(Boolean).join('\n\n');
 c.messages[c.messages.length-1].content=fullUserText;
 const correctedIntentText=correctTurkishIntentTypos(text);
 const lowerText=correctedIntentText.toLocaleLowerCase('tr-TR');
-const hasImageWord=['görsel','resim','fotoğraf','image','picture','çizim','resmini','fotoğrafını'].some(word=>lowerText.includes(word));
-const hasCreateWord=['oluştur','üret','yap','çiz','resmet','generate','create','draw','istiyorum','ekle','değiştir','düzenle','renklendir','giydir'].some(word=>lowerText.includes(word));
-const hasVisualStyle=['anime','manga','çizgi film','karikatür','3d','3 boyutlu','pixel art','illüstrasyon','illustration','suluboya','yağlı boya','gerçekçi','fotogerçekçi'].some(word=>lowerText.includes(word));
-const visualSubject=['biber','patates','kedi','köpek','ejderha','karakter','robot','araba','insan','canavar','çiçek','manzara','gezegen','uzaylı','tavşan','kuş','sakal','bıyık','saç','peruk','gözlük','şapka','kıyafet','elbise','ayakkabı','yüz','portre','logo','amblem','ev','bina','ağaç','çiçek','dağ','deniz','gezegen','gezegen','oyuncak','telefon','bilgisayar','pasta','kek','hamburger','pizza'].some(word=>lowerText.includes(word));
-const visualVerb=/\b(yap|yapabilir misin|çiz|resmet|oluştur|üret|istiyorum|göster|tasarla|hazırla)\b/i.test(lowerText);
-const isShortCreation=text.trim().split(/\s+/).length<=9 && visualVerb && !/\b(neden|nasıl|ne zaman|kaç|kim|nerede|anlat|açıkla|öğret|hesapla|çevir|düzelt)\b/i.test(lowerText);
-const lexicalVisualRequest=hasImageWord || (hasVisualStyle && (visualSubject || visualVerb)) || (visualSubject && (visualVerb || hasCreateWord)) || isShortCreation;
-const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(text+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
+const hasImageWord=/\\b(görsel|resim|resmini|fotoğraf|fotoğrafını|çizim|illustration|image|picture)\\b/i.test(lowerText);
+const hasCreateWord=/\\b(oluştur|üret|yap|çiz|resmet|generate|create|draw|tasarla|hazırla)\\b/i.test(lowerText);
+const hasVisualStyle=/\\b(anime|manga|çizgi film|karikatür|3d|3 boyutlu|pixel art|illüstrasyon|suluboya|yağlı boya|gerçekçi|fotogerçekçi)\\b/i.test(lowerText);
+const visualSubject=/\\b(biber|domates|patates|kedi|köpek|ejderha|karakter|robot|araba|insan|kişi|canavar|çiçek|manzara|gezegen|uzaylı|tavşan|kuş|sakal|bıyık|saç|peruk|gözlük|şapka|kıyafet|elbise|ayakkabı|yüz|portre|logo|amblem|ev|bina|ağaç|dağ|deniz|oyuncak|telefon|bilgisayar|pasta|kek|hamburger|pizza|panda|havuz|dalga|kap kek)\\b/i.test(lowerText);
+const visualVerb=/\\b(yap|çiz|resmet|oluştur|üret|göster|tasarla|hazırla)\\b/i.test(lowerText);
+const explicitPictureRequest=hasImageWord && (hasCreateWord || /\\b(bana|bir tane|resmini|fotoğrafını)\\b/i.test(lowerText));
+const lexicalVisualRequest=(explicitPictureRequest && !/\\b(anlat|açıkla|nedir|nasıl|faydası|tarihi)\\b/i.test(lowerText)) ||
+  (hasVisualStyle && (visualSubject || visualVerb) && hasCreateWord) ||
+  (visualSubject && visualVerb && !/\\b(anlat|açıkla|hesapla|çöz|nedir|nasıl)\\b/i.test(lowerText));
+const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(correctedIntentText+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
 const hasPreviousImage=!!getPreviousImage(c.id);
 const followupImageEdit=hasPreviousImage && /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text);
-const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(text));
+const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(correctedIntentText));
 if(isVisualRequest){
   const imagePrompt=correctedIntentText
     .replace(/^\s*(?:lütfen\s*)?(?:bana\s*)?(?:bir\s*)?(?:görsel|resim|fotoğraf)(?:i)?\s*(?:oluştur|üret|yap|çiz)\s*[:：-]?\s*/i,'')
