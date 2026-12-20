@@ -47,8 +47,33 @@ const IMAGE_API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/images/ge
 const $=s=>document.querySelector(s);let chats=[],active=null,busy=false,imageMode=false;
 $('#imageMode').onclick=()=>{imageMode=!imageMode;$('#imageMode').style.background=imageMode?'#314b7b':'';$('#imageMode').textContent=imageMode?'🖼 Görsel modu açık':'🖼 Görsel';$('#prompt').placeholder=imageMode?'Oluşturulacak görseli tarif et...':"MeteAI'ye mesaj yaz...";$('#prompt').focus()};
 async function generateImage(prompt, key, bubble, chat){
+  bubble.textContent='MeteAI isteğini görsel için hazırlıyor…';
+  // Görsel modelinin Türkçe istekleri yanlış yorumlamasını azaltmak için
+  // sohbet modelinden yalnızca sadık, İngilizce bir görsel istemi hazırla.
+  let imagePrompt = prompt;
+  try {
+    const prep = await fetch(API, {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+      body:JSON.stringify({
+        messages:[
+          {role:'system',content:'You are an expert image-prompt translator. Convert the user description into one clear, detailed English prompt for an image-generation model. Preserve the exact requested main object, identity, colors, number of features/limbs/eyes, mood, and scene. Never replace the requested object with another object. Do not add unrelated objects. If the user asks for a pepper, it must remain a pepper; if they specify three eyes, show exactly three eyes. Output ONLY the final image prompt, with no explanation or quotation marks.'},
+          {role:'user',content:prompt}
+        ],
+        temperature:0.2,
+        max_completion_tokens:220
+      })
+    });
+    if(prep.ok){
+      const pd=await prep.json();
+      const translated=pd.choices?.[0]?.message?.content?.trim();
+      if(translated) imagePrompt=translated;
+    }
+  } catch (_) {
+    // Çeviri servisi erişilemezse özgün kullanıcı istemiyle yine de dene.
+  }
   bubble.textContent='MeteAI görseli oluşturuyor…';
-  const r=await fetch(IMAGE_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({prompt})});
+  const r=await fetch(IMAGE_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({prompt:imagePrompt})});
   if(!r.ok){let msg='Görsel üretimi başarısız ('+r.status+')';try{const e=await r.json();msg=e.error||msg}catch{}throw new Error(msg)}
   const blob=await r.blob();
   if(!blob.type.startsWith('image/'))throw new Error('Sunucu görsel yerine farklı bir yanıt gönderdi.');
