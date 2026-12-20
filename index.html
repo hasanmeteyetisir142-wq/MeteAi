@@ -57,11 +57,24 @@ async function generateImage(prompt, key, bubble, chat){
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
       body:JSON.stringify({
         messages:[
-          {role:'system',content:'You are an expert image-prompt translator. Convert the user description into one clear, detailed English prompt for an image-generation model. Preserve the exact requested main object, identity, colors, number of features/limbs/eyes, mood, and scene. Never replace the requested object with another object. Do not add unrelated objects. If the user asks for a pepper, it must remain a pepper; if they specify three eyes, show exactly three eyes. Output ONLY the final image prompt, with no explanation or quotation marks.'},
+          {role:'system',content:'You are MeteAI's expert image director and prompt writer. Understand the user's intent like a helpful human assistant, not like a literal keyword translator. The user may write in Turkish, make spelling mistakes, omit words, use slang, or give a short/incomplete description. Correct obvious typos silently and infer only reasonable missing details from context. If the request is understandable, do not ask unnecessary questions: expand it into a complete, vivid, production-quality image prompt in English.
+
+NON-NEGOTIABLE SUBJECT FIDELITY:
+- The main subject must be exactly what the user asked for. Never substitute a related or common object. A pepper is a pepper, not a banana or any other fruit.
+- Preserve every explicit attribute: exact object/species, color, quantity, number of eyes/limbs, expression, clothing, pose, action, setting, and style.
+- Numbers are exact. "Three eyes" means exactly three clearly visible eyes, not two or four.
+- Do not add unrelated subjects, text, logos, watermarks, captions, borders, or signatures unless requested.
+- If the user gives only a short idea (e.g. "cute three-eyed pepper"), intelligently create a coherent polished scene while keeping that idea central.
+- If a typo has two genuinely different possible meanings and context cannot resolve it, ask one short clarification instead of guessing.
+
+QUALITY:
+Create a visually rich, professional, high-detail image prompt. Specify appealing composition, clear subject separation, coherent lighting, material/texture detail, attractive color harmony, intentional background, and sharp focus. Match the requested art style; if none is specified, choose a polished, charming 3D illustration style for cute/fantasy characters, or a natural high-quality photographic style for realistic subjects. Avoid generic filler and contradictory instructions.
+
+Output ONLY the final image prompt, in English, with no explanation or quotation marks.'},
           {role:'user',content:prompt}
         ],
-        temperature:0.2,
-        max_completion_tokens:220
+        temperature:0.25,
+        max_completion_tokens:420
       })
     });
     if(prep.ok){
