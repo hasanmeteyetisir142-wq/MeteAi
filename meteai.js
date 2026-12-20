@@ -22,11 +22,23 @@ export default {
     async function pollinationsImage(prompt) {
       const endpoint = "https://image.pollinations.ai/prompt/" +
         encodeURIComponent(prompt) + "?width=768&height=768";
-      const response = await fetch(endpoint, {
+      // Pollinations ücretsiz uç noktası IP başına yaklaşık 45 saniyede bir görsel verir.
+      // Sınır doluysa Retry-After kadar bekle ve otomatik olarak yalnızca bir kez yeniden dene.
+      let response = await fetch(endpoint, {
         method: "GET",
         headers: { "Accept": "image/*" },
         signal: AbortSignal.timeout(180000)
       });
+      if (response.status === 402 || response.status === 429) {
+        const retryHeader = Number(response.headers.get("retry-after") || 45);
+        const waitMs = Math.min(60000, Math.max(1000, retryHeader * 1000 + 1000));
+        await new Promise(resolve => setTimeout(resolve, waitMs));
+        response = await fetch(endpoint, {
+          method: "GET",
+          headers: { "Accept": "image/*" },
+          signal: AbortSignal.timeout(180000)
+        });
+      }
 
       const contentType = (response.headers.get("content-type") || "").toLowerCase();
       if (!response.ok || !contentType.startsWith("image/")) {
