@@ -79,19 +79,44 @@ export default {
     if (url.pathname === "/v1/chat/completions") {
       try {
         const body = await request.json();
-        const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": "Bearer " + env.GROQ_API_KEY,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: body.model || "openai/gpt-oss-20b",
-            messages: body.messages || [],
-            temperature: body.temperature ?? 0.7,
-            max_completion_tokens: body.max_completion_tokens || 1200
-          })
-        });
+        if (!env.GROQ_API_KEY) return json({ error: "GROQ_API_KEY Worker secret ayarlanmamış." }, 503);
+        // Günlük model kotası dolarsa aynı Groq hesabındaki ayrı model kotasına geç.
+        const requestedModel = body.model || "openai/gpt-oss-20b";
+        const models = [...new Set([
+          requestedModel,
+          "openai/gpt-oss-120b",
+          "qwen/qwen3.8-27b"
+        ])];
+        let upstream = null;
+        let lastRateLimit = null;
+        for (const model of models) {
+          upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + env.GROQ_API_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              model,
+              messages: body.messages || [],
+              temperature: body.temperature ?? 0.7,
+              max_completion_tokens: body.max_completion_tokens || 1200
+            })
+          });
+          if (upstream.status !== 429) break;
+          lastRateLimit = upstream;
+        }
+        if (upstream?.status === 429) {
+          const errorText = await upstream.text();
+          return new Response(errorText || JSON.stringify({ error: "Groq modellerinin günlük istek sınırı doldu." }), {
+            status: 429,
+            headers: {
+              ...cors,
+              "Content-Type": "application/json; charset=utf-8",
+              ...(upstream.headers.get("retry-after") ? { "Retry-After": upstream.headers.get("retry-after") } : {})
+            }
+          });
+        }
         return new Response(upstream.body, {
           status: upstream.status,
           headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }
