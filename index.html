@@ -92,12 +92,15 @@ function correctTurkishIntentTypos(value){
 }
 async function detectImageIntent(text,key){
   const normalized=correctTurkishIntentTypos(text).toLocaleLowerCase('tr-TR').trim();
-  if(/(?:^|\\s)\\d+\\s*[x×*+]\\s*\\d+\\s*=/.test(normalized) ||
-     /\\b(anlat|açıkla|öğret|hesapla|çöz|nedir|nasıl|neden|kaç|kim|nerede|ne zaman)\\b/i.test(normalized)) return false;
+  // Açıkça "2*2=5 yap" gibi istenen ifade/denklemi görsele dönüştür.
+  if(/(?:^|\\s)\\d+\\s*[x×*+]\\s*\\d+\\s*=\\s*[-+]?\\d+/.test(normalized) &&
+     /\\b(yap|çiz|resmet|oluştur|üret|göster|tasarla)\\b/i.test(normalized)) return true;
+  if(/\\b(anlat|açıkla|öğret|hesapla|çöz|nedir|nasıl|neden|kaç|kim|nerede|ne zaman)\\b/i.test(normalized) &&
+     !/\\b(görsel|resim|fotoğraf|çiz|resmet|üret|oluştur)\\b/i.test(normalized)) return false;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
       messages:[
-        {role:'system',content:'Strict image-intent classifier. Return exactly {"image_request":true} or {"image_request":false}. TRUE only for a real request to create/draw/generate/show an image or edit the current image. Understand colloquial Turkish and typos. FALSE for greetings, explanations, facts, sports/game questions, math, calculations and text-only tasks. TRUE examples: "bana biber yap", "domates yiyen insanın resmini yap", "anime kedi çiz", "yüzen panda resmi üret", "şu resme gözlük ekle". FALSE examples: "2*2=5 yap", "futbol oyununu anlat", "naber", "biberin faydaları", "sakal nasıl çıkar". Never infer image generation from the word yap alone.'},
+        {role:'system',content:'Strict image-intent classifier. Return exactly {"image_request":true} or {"image_request":false}. TRUE only for a real request to create/draw/generate/show an image or edit the current image. Understand colloquial Turkish and typos. FALSE for greetings, explanations, facts, sports/game questions, math, calculations and text-only tasks. TRUE examples: "bana biber yap", "domates yiyen insanın resmini yap", "anime kedi çiz", "yüzen panda resmi üret", "şu resme gözlük ekle", "2*2=5 yap" (create an image visibly depicting the exact equation). FALSE examples: "2*2 kaç eder", "futbol oyununu anlat", "naber", "biberin faydaları", "sakal nasıl çıkar". When the user explicitly gives a subject, phrase, equation, or idea and asks to yap/çiz/resmet/oluştur/üret, create an image of exactly that content, even if abstract, unusual, impossible, or factually false. Do not correct or reinterpret the requested depiction. Do not infer image generation from "yap" alone without depictable content.'},
         {role:'user',content:normalized}
       ],temperature:0,max_completion_tokens:60
     })});
@@ -205,7 +208,8 @@ const hasVisualStyle=/\\b(anime|manga|çizgi film|karikatür|3d|3 boyutlu|pixel 
 const visualSubject=/\\b(biber|domates|patates|kedi|köpek|ejderha|karakter|robot|araba|insan|kişi|canavar|çiçek|manzara|gezegen|uzaylı|tavşan|kuş|sakal|bıyık|saç|peruk|gözlük|şapka|kıyafet|elbise|ayakkabı|yüz|portre|logo|amblem|ev|bina|ağaç|dağ|deniz|oyuncak|telefon|bilgisayar|pasta|kek|hamburger|pizza|panda|havuz|dalga|kap kek)\\b/i.test(lowerText);
 const visualVerb=/\\b(yap|çiz|resmet|oluştur|üret|göster|tasarla|hazırla)\\b/i.test(lowerText);
 const explicitPictureRequest=hasImageWord && (hasCreateWord || /\\b(bana|bir tane|resmini|fotoğrafını)\\b/i.test(lowerText));
-const lexicalVisualRequest=(explicitPictureRequest && !/\\b(anlat|açıkla|nedir|nasıl|faydası|tarihi)\\b/i.test(lowerText)) ||
+const equationAsImage=/(?:^|\\s)\\d+\\s*[x×*+]\\s*\\d+\\s*=\\s*[-+]?\\d+/.test(lowerText) && /\\b(yap|çiz|resmet|oluştur|üret|göster|tasarla)\\b/i.test(lowerText);
+const lexicalVisualRequest=equationAsImage || (explicitPictureRequest && !/\\b(anlat|açıkla|nedir|nasıl|faydası|tarihi)\\b/i.test(lowerText)) ||
   (hasVisualStyle && (visualSubject || visualVerb) && hasCreateWord) ||
   (visualSubject && visualVerb && !/\\b(anlat|açıkla|hesapla|çöz|nedir|nasıl)\\b/i.test(lowerText));
 const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(correctedIntentText+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
