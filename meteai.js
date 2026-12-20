@@ -17,76 +17,43 @@ export default {
       });
     };
 
-    // Cloudflare kotası dolduğunda AI Horde'un topluluk GPU kuyruğunu kullan.
-    // Anonim erişim ücretsizdir ancak sıra bekleme süresi değişebilir.
-    async function hordeImage(prompt, sourceImage = null) {
-      const payload = {
-        prompt,
-        params: {
-          width: 512,
-          height: 512,
-          steps: 20,
-          cfg_scale: 7,
-          sampler_name: "k_euler",
-          n: 1,
-          ...(sourceImage ? { denoising_strength: 0.58 } : {})
-        },
-        nsfw: false,
-        censor_nsfw: true,
-        trusted_workers: false,
-        r2: true,
-        ...(sourceImage ? { source_image: sourceImage, source_processing: "img2img" } : {})
-      };
-      const headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "apikey": "0000000000",
-        "Client-Agent": "MeteAI:1.0:https://meteai.vercel.app"
-      };
-      const submitted = await fetch("https://aihorde.net/api/v2/generate/async", {
-        method: "POST", headers, body: JSON.stringify(payload)
+    // Cloudflare günlük kotası dolarsa yalnızca normal görsel üretiminde ücretsiz Pollinations yedeğine geç.
+    // Classic uç noktanın sınırı IP başına 45 saniyede bir görseldir.
+    async function pollinationsImage(prompt) {
+      const endpoint = "https://image.pollinations.ai/prompt/" +
+        encodeURIComponent(prompt) + "?width=768&height=768";
+      const response = await fetch(endpoint, {
+        method: "GET",
+        headers: { "Accept": "image/*" },
+        signal: AbortSignal.timeout(180000)
       });
-      const job = await submitted.json();
-      if (!submitted.ok || !job.id) {
-        throw new Error(job.message || job.errors?.[0]?.message || "Yedek görsel servisi isteği kabul etmedi.");
+
+      const contentType = (response.headers.get("content-type") || "").toLowerCase();
+      if (!response.ok || !contentType.startsWith("image/")) {
+        let detail = "";
+        try {
+          const data = await response.json();
+          detail = data.error?.message || data.error || data.message || data.code || "";
+        } catch (_) {
+          try { detail = (await response.text()).slice(0, 300); } catch (_) {}
+        }
+        const retryAfter = response.headers.get("retry-after");
+        if (response.status === 402 || response.status === 429 || detail.includes("FREE_LIMIT")) {
+          throw new Error("Pollinations ücretsiz görsel sınırına ulaşıldı." +
+            (retryAfter ? " Yaklaşık " + retryAfter + " saniye sonra tekrar deneyebilirsin." : " Biraz sonra tekrar dene."));
+        }
+        throw new Error(detail || "Ücretsiz yedek görsel servisi şu anda yanıt vermiyor.");
       }
 
-      const deadline = Date.now() + 150000;
-      while (Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 1800));
-        const checkResponse = await fetch("https://aihorde.net/api/v2/generate/check/" + encodeURIComponent(job.id), {
-          headers: { "apikey": "0000000000", "Client-Agent": headers["Client-Agent"] }
-        });
-        const check = await checkResponse.json();
-        if (!checkResponse.ok) throw new Error(check.message || "Yedek görsel servisi kontrol edilemedi.");
-        if (check.faulted) throw new Error("Yedek görsel servisi bu isteği tamamlayamadı.");
-        if (check.done) {
-          const statusResponse = await fetch("https://aihorde.net/api/v2/generate/status/" + encodeURIComponent(job.id), {
-            headers: { "apikey": "0000000000", "Client-Agent": headers["Client-Agent"] }
-          });
-          const status = await statusResponse.json();
-          const imageUrl = status.generations?.[0]?.img;
-          if (!statusResponse.ok || !imageUrl) throw new Error("Yedek servis görsel döndürmedi.");
-          let imageResponse;
-          if (imageUrl.startsWith("data:image/")) {
-            const match = imageUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-            if (!match) throw new Error("Yedek servis geçersiz görsel verisi döndürdü.");
-            const binary = atob(match[2]);
-            const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
-            imageResponse = new Response(bytes, { headers: { "Content-Type": match[1] } });
-          } else {
-            imageResponse = await fetch(imageUrl);
-          }
-          if (!imageResponse.ok) throw new Error("Yedek servisten görsel indirilemedi.");
-          const type = imageResponse.headers.get("content-type") || "image/webp";
-          if (!type.startsWith("image/")) throw new Error("Yedek servis resim yerine farklı veri gönderdi.");
-          return new Response(await imageResponse.arrayBuffer(), {
-            status: 200,
-            headers: { ...cors, "Content-Type": type, "Cache-Control": "no-store", "X-Image-Provider": "AI-Horde" }
-          });
+      return new Response(await response.arrayBuffer(), {
+        status: 200,
+        headers: {
+          ...cors,
+          "Content-Type": contentType,
+          "Cache-Control": "no-store",
+          "X-Image-Provider": "Pollinations"
         }
-      }
-      throw new Error("Yedek görsel kuyruğu çok yoğun. Biraz sonra tekrar dene.");
+      });
     }
 
     function isDailyQuotaError(error) {
@@ -118,7 +85,7 @@ export default {
           if (!result?.image) throw new Error("Görsel modeli boş yanıt döndürdü.");
           return imageResponse(result.image);
         } catch (error) {
-          if (isDailyQuotaError(error)) return await hordeImage(prompt);
+          if (isDailyQuotaError(error)) return await pollinationsImage(prompt);
           throw error;
         }
       } catch (error) {
@@ -158,7 +125,9 @@ export default {
           if (!result?.image) throw new Error("Görsel düzenleme modeli boş yanıt döndürdü.");
           return imageResponse(result.image);
         } catch (error) {
-          if (isDailyQuotaError(error)) return await hordeImage(prompt, imageBase64);
+          if (isDailyQuotaError(error)) {
+            throw new Error("Cloudflare günlük görsel kotası doldu. Ücretsiz yedek servis mevcut fotoğraf düzenlemeyi desteklemediği için görseli değiştirmedim. Kota yenilendiğinde tekrar dene.");
+          }
           throw error;
         }
       } catch (error) {
