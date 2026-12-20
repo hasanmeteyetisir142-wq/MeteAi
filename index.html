@@ -114,7 +114,8 @@ async function detectImageIntent(text,key){
 async function classifyImageAction(prompt,key,hasPrevious){
   if(!hasPrevious)return "create";
   if(/\b(yeni|başka|farklı|sıfırdan)\b.*\b(görsel|resim|fotoğraf|çiz|oluştur|üret|yap)\b/i.test(prompt))return "create";
-  // Önceki görsel varken kısa devam komutları yeni görsel değil, düzenlemedir.
+  // Önceki görsel varken ekleme/değiştirme komutları daima düzenlemedir.
+  if(/\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(prompt))return "edit";
   if(/^\s*(?:biraz\s+)?(?:daha|azıcık\s+daha)\s+[\p{L}ıİğĞüÜşŞöÖçÇ\s-]{2,45}[.!?]*\s*$/iu.test(prompt))return "edit";
   if(/\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült|arka planını değiştir|daha resmi|daha sevimli|daha gerçekçi|daha komik|daha renkli|daha sade|yesin|yemiş olsun|ağzında olsun|yüzen olsun|yüzüyor olsun|uçan değil|yüzen değil|dalga ekle|üst bakış|yakın çekim|uzaktan çekim)\b/i.test(prompt) || /\b(bunu|şunu|ona|önceki|aynı)\b.*\b(yap|et|çevir|dönüştür|göster)\b/i.test(prompt))return "edit";
   try{
@@ -146,9 +147,10 @@ function findLockedSubject(text){
  const t=text.toLocaleLowerCase('tr-TR');
  return SUBJECT_LOCKS.find(x=>x.re.test(t))||null;
 }
-async function generateImage(prompt, key, bubble, chat){
+async function generateImage(prompt, key, bubble, chat, forcedAction=null){
   const previousImage=getPreviousImage(chat.id);
-  const action=await classifyImageAction(prompt,key,!!previousImage);
+  const action=forcedAction || await classifyImageAction(prompt,key,!!previousImage);
+  chat.lastImageTask={prompt,action};
   bubble.textContent=action==='edit'?'Önceki görsel korunarak düzenleme hazırlanıyor…':'Yeni görsel hazırlanıyor…';
   let imagePrompt=prompt;
   const lockedSubject=findLockedSubject(prompt);
@@ -180,7 +182,8 @@ async function generateImage(prompt, key, bubble, chat){
   const imageUrl=URL.createObjectURL(blob);
   bubble.textContent=(action==='edit'?'Görsel düzenlendi: ':'Yeni görsel oluşturuldu: ')+prompt;
   const img=document.createElement('img');img.className='generated-image';img.alt=prompt;img.src=imageUrl;img.onload=()=>URL.revokeObjectURL(imageUrl);bubble.append(img);
-  chat.messages.push({role:'assistant',content:(action==='edit'?'Görsel düzenlendi: ':'Görsel oluşturuldu: ')+prompt});persist();
+  chat.messages.push({role:'assistant',content:(action==='edit'?'Görsel düzenlendi: ':'Görsel oluşturuldu: ')+prompt});
+  chat.lastImageTask=null;persist();
 }
 function load(){try{chats=JSON.parse(localStorage.getItem('meteai_chats')||'[]')}catch{chats=[]}active=chats[0]?.id||null;renderHistory();if(active)renderChat()}
 function persist(){localStorage.setItem('meteai_chats',JSON.stringify(chats));renderHistory()}
@@ -202,6 +205,12 @@ const fullUserText=[text,codeContext,imageContext].filter(Boolean).join('\n\n');
 c.messages[c.messages.length-1].content=fullUserText;
 const correctedIntentText=correctTurkishIntentTypos(text);
 const lowerText=correctedIntentText.toLocaleLowerCase('tr-TR');
+const retryImage=/^\s*(tekrar dene|yeniden dene|bir daha dene|tekrar yap|yeniden yap)\s*[.!?]*\s*$/i.test(lowerText);
+if(retryImage && c.lastImageTask){
+  await generateImage(c.lastImageTask.prompt,key,waiting,c,c.lastImageTask.action);
+  pendingAttachments=[];renderAttachments();
+  return;
+}
 const hasImageWord=/\\b(görsel|resim|resmini|fotoğraf|fotoğrafını|çizim|illustration|image|picture)\\b/i.test(lowerText);
 const hasCreateWord=/\\b(oluştur|üret|yap|çiz|resmet|generate|create|draw|tasarla|hazırla)\\b/i.test(lowerText);
 const hasVisualStyle=/\\b(anime|manga|çizgi film|karikatür|3d|3 boyutlu|pixel art|illüstrasyon|suluboya|yağlı boya|gerçekçi|fotogerçekçi)\\b/i.test(lowerText);
@@ -215,6 +224,7 @@ const lexicalVisualRequest=equationAsImage || (explicitPictureRequest && !/\\b(a
 const aiVisualRequest=(!lexicalVisualRequest) ? await detectImageIntent(correctedIntentText+(imageAttachment?" [An image is attached; user may be asking to edit it.]":""),key) : false;
 const hasPreviousImage=!!getPreviousImage(c.id);
 const followupImageEdit=hasPreviousImage && (
+  /\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText) ||
   /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text)
   || /\b(yesin|yemiş olsun|ağzında olsun|yüzen olsun|yüzüyor olsun|uçan değil|yüzen değil|dalga ekle|üst bakış|daha yakından|biraz uzaktan)\b/i.test(correctedIntentText)
 );
@@ -229,7 +239,7 @@ if(isVisualRequest){
   pendingAttachments=[];renderAttachments();
   return;
 }
-const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments()}catch(err){waiting.textContent='Hata: '+err.message+'\nAPI anahtarını ve Worker bağlantısını kontrol et.'}finally{busy=false;$('#send').disabled=false;$('#prompt').focus()}};
+const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok)throw new Error(data.error?.message||data.error||('HTTP '+r.status));const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments()}catch(err){waiting.textContent='Görsel işlemi başarısız oldu: '+err.message+'\n"Tekrar dene" yazarak aynı işlemi yeniden deneyebilirsin.'}finally{busy=false;$('#send').disabled=false;$('#prompt').focus()}};
 renderAttachments();
 $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#form').requestSubmit()}});
 load();
