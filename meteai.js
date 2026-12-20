@@ -3,7 +3,7 @@ export default {
     const cors = {
       "Access-Control-Allow-Origin": "https://meteai.vercel.app",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization"
+      "Access-Control-Allow-Headers": "Content-Type"
     };
     const json = (data, status = 200) => new Response(JSON.stringify(data), {
       status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }
