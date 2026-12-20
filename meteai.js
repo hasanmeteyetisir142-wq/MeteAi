@@ -1,7 +1,7 @@
 export default {
   async fetch(request, env) {
     const cors = {
-      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Origin": "https://meteai.vercel.app",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization"
     };
@@ -83,7 +83,7 @@ export default {
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
     // Public API access is protected by a Cloudflare Rate Limiting binding.
-    // Configure RATE_LIMITER in Worker settings (10 requests / 60 seconds per IP).
+    // Configure RATE_LIMITER in Worker settings (20 requests / 60 seconds per IP).
     if (!env.RATE_LIMITER) {
       return json({ error: "API güvenlik sınırı henüz yapılandırılmadı. Lütfen daha sonra tekrar deneyin." }, 503);
     }
