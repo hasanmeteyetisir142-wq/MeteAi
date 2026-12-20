@@ -297,7 +297,7 @@ if(retryImage && c.lastImageTask){
   return;
 }
 
-const isVideoRequest=/\b(video|videoyu|videosu|klip|hareketli\s+(?:görsel|resim))\b/i.test(lowerText) &&
+const isVideoRequest=/\b(video|videoyu|videoya|videosu|klip|hareketli\s+(?:görsel|resim))\b/i.test(lowerText) &&
   /\b(yap|oluştur|üret|hazırla|çiz|dönüştür|animasyon|canlandır)\b/i.test(lowerText);
 if(isVideoRequest){
   const videoPrompt=correctedIntentText
