@@ -45,7 +45,7 @@ ChatGPT, Gemini ve Claude modellerinin birlikte kullanıldığını ancak sunucu
 Şu anda yalnızca bağlı modelin yanıt verdiğini biliyorsan üç modelin birlikte çalıştığını iddia etme.
 `;
 const IMAGE_API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/images/generations';
-const $=s=>document.querySelector(s);let chats=[],active=null,busy=false,imageMode=false;
+const $=s=>document.querySelector(s);let chats=[],active=null,busy=false,imageMode=false;const imageMemory=new Map();
 $('#imageMode').onclick=()=>{imageMode=!imageMode;$('#imageMode').style.background=imageMode?'#314b7b':'';$('#imageMode').textContent=imageMode?'🖼 Görsel modu açık':'🖼 Görsel';$('#prompt').placeholder=imageMode?'Oluşturulacak görseli tarif et...':"MeteAI'ye mesaj yaz...";$('#prompt').focus()};
 async function detectImageIntent(text,key){
   try{
@@ -61,41 +61,51 @@ async function detectImageIntent(text,key){
     return /"image_request"\s*:\s*true/i.test(raw);
   }catch(_){return false}
 }
+async function classifyImageAction(prompt,key,hasPrevious){
+  if(!hasPrevious)return "create";
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
+      messages:[
+        {role:'system',content:'Decide whether the user wants to EDIT the existing image or CREATE a completely new independent image. Return only JSON: {"action":"edit"} or {"action":"create"}. If an existing image is available and the user asks to add, remove, change, recolor, dress, modify, continue, or says "ona/şuna/buna ekle", choose edit. If the user names a new subject or clearly asks for a separate new picture, choose create. Short Turkish commands and typos count. Do not mistake a new unrelated subject for an edit.'},
+        {role:'user',content:prompt}
+      ],temperature:0,max_completion_tokens:40
+    })});
+    if(!r.ok)return "create";
+    const d=await r.json(),raw=d.choices?.[0]?.message?.content||'';
+    return /"action"\\s*:\\s*"edit"/i.test(raw)?"edit":"create";
+  }catch(_){return "create"}
+}
 async function generateImage(prompt, key, bubble, chat){
-  bubble.textContent='MeteAI isteğini görsel için hazırlıyor…';
-  // Görsel modelinin Türkçe istekleri yanlış yorumlamasını azaltmak için
-  // sohbet modelinden yalnızca sadık, İngilizce bir görsel istemi hazırla.
-  let imagePrompt = prompt;
-  try {
-    const prep = await fetch(API, {
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
-      body:JSON.stringify({
-        messages:[
-          {role:'system',content:"You are the expert image director and prompt writer for MeteAI. Understand the user's intent like a helpful human assistant, not like a literal keyword translator. Treat every new request as independent unless the user explicitly says to edit/continue the previous image. The user may write in Turkish, make spelling mistakes, omit words, use slang, or give a short/incomplete description. Correct obvious typos silently and infer only reasonable missing details from context. If the request is understandable, do not ask unnecessary questions: expand it into a complete, vivid, production-quality image prompt in English.\n\nNON-NEGOTIABLE SUBJECT FIDELITY:\n- The main subject must be exactly what the user asked for. Never substitute a related or common object. A pepper is a pepper, not a banana or any other fruit. A beard is facial hair on a human face, not a mountain, landscape, or scenery. A cat is a cat, not a dog.\n- Preserve every explicit attribute: exact object/species, color, quantity, number of eyes/limbs, expression, clothing, pose, action, setting, and style.\n- Numbers are exact. \"Three eyes\" means exactly three clearly visible eyes, not two or four.\n- Do not add unrelated subjects, text, logos, watermarks, captions, borders, or signatures unless requested.\n- If the user gives only a short idea (e.g. \"cute three-eyed pepper\"), intelligently create a coherent polished scene while keeping that idea central.\n- If a typo has two genuinely different possible meanings and context cannot resolve it, ask one short clarification instead of guessing.\n\nQUALITY:\nCreate a visually rich, professional, high-detail image prompt. Keep the requested subject large, centered, unmistakable, and occupying most of the frame. Do not turn a requested object into a landscape or background scene. Specify appealing composition, clear subject separation, coherent lighting, material/texture detail, attractive color harmony, intentional background, and sharp focus. Match the requested art style; if none is specified, choose a polished, charming 3D illustration style for cute/fantasy characters, or a natural high-quality photographic style for realistic subjects. Avoid generic filler and contradictory instructions.\n\nOutput ONLY the final image prompt, in English, with no explanation or quotation marks."},
-          {role:'user',content:prompt}
-        ],
-        temperature:0.25,
-        max_completion_tokens:420
-      })
-    });
-    if(prep.ok){
-      const pd=await prep.json();
-      const translated=pd.choices?.[0]?.message?.content?.trim();
-      if(translated) imagePrompt=translated;
-    }
-  } catch (_) {
-    // Çeviri servisi erişilemezse özgün kullanıcı istemiyle yine de dene.
-  }
-  bubble.textContent='MeteAI görseli oluşturuyor…';
-  const r=await fetch(IMAGE_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({prompt:imagePrompt,steps:8})});
-  if(!r.ok){let msg='Görsel üretimi başarısız ('+r.status+')';try{const e=await r.json();msg=e.error||msg}catch{}throw new Error(msg)}
+  const previousImage=imageMemory.get(chat.id)||null;
+  const action=await classifyImageAction(prompt,key,!!previousImage);
+  bubble.textContent=action==='edit'?'Önceki görsel korunarak düzenleme hazırlanıyor…':'Yeni görsel hazırlanıyor…';
+  let imagePrompt=prompt;
+  try{
+    const director=action==='edit'
+      ? "You are editing an existing image. Write a precise English image-edit instruction. Preserve the exact same main subject, identity, composition, camera angle, style, lighting, background, and ALL details already present. Apply ONLY the change requested by the user. Do not remove or alter previous additions. Do not recreate the scene from scratch. The edit must be additive and cumulative. Output only the instruction."
+      : "You are an expert image prompt writer. Turn the user's request into a detailed English prompt for a new image. Keep the exact requested subject and attributes; never substitute it with a related object. Make the subject clear, centered and high quality. Output only the prompt.";
+    const prep=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({
+      messages:[{role:'system',content:director},{role:'user',content:prompt}],temperature:0.2,max_completion_tokens:350
+    })});
+    if(prep.ok){const pd=await prep.json();const translated=pd.choices?.[0]?.message?.content?.trim();if(translated)imagePrompt=translated;}
+  }catch(_){}
+  bubble.textContent=action==='edit'?'Önceki görsel düzenleniyor…':'MeteAI görseli oluşturuyor…';
+  const endpoint=action==='edit'?IMAGE_API.replace('/generations','/edits'):IMAGE_API;
+  const payload=action==='edit'
+    ? {prompt:imagePrompt,image:previousImage,mimeType:'image/jpeg'}
+    : {prompt:imagePrompt,steps:8};
+  const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(payload)});
+  if(!r.ok){let msg='Görsel işlemi başarısız ('+r.status+')';try{const e=await r.json();msg=e.error||msg}catch{}throw new Error(msg)}
   const blob=await r.blob();
   if(!blob.type.startsWith('image/'))throw new Error('Sunucu görsel yerine farklı bir yanıt gönderdi.');
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
+  const dataUrl='data:image/jpeg;base64,'+btoa(binary);
+  imageMemory.set(chat.id,dataUrl);
   const imageUrl=URL.createObjectURL(blob);
-  bubble.textContent='Görsel hazır: '+prompt;
+  bubble.textContent=(action==='edit'?'Görsel düzenlendi: ':'Yeni görsel oluşturuldu: ')+prompt;
   const img=document.createElement('img');img.className='generated-image';img.alt=prompt;img.src=imageUrl;img.onload=()=>URL.revokeObjectURL(imageUrl);bubble.append(img);
-  chat.messages.push({role:'assistant',content:'Görsel oluşturuldu: '+prompt});persist();
+  chat.messages.push({role:'assistant',content:(action==='edit'?'Görsel düzenlendi: ':'Görsel oluşturuldu: ')+prompt});persist();
 }
 function load(){try{chats=JSON.parse(localStorage.getItem('meteai_chats')||'[]')}catch{chats=[]}active=chats[0]?.id||null;renderHistory();if(active)renderChat();if(!sessionStorage.getItem('meteai_key'))$('#modal').classList.add('show')}
 function persist(){localStorage.setItem('meteai_chats',JSON.stringify(chats));renderHistory()}
