@@ -210,11 +210,16 @@ async function inspectLocalVideoDevice(){
   const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
   const gpu=!!adapter;
 
-  // deviceMemory is only an approximate system-RAM hint, not GPU VRAM.
-  // Use it only to choose a cautious starting profile, never as a hard rejection.
+  // deviceMemory is an approximate RAM hint, not GPU VRAM. On 4 GB-class
+  // computers, Windows has very little free memory left for a browser model.
+  // Use an extra-small profile rather than the old 384x224 / 25-frame preset.
   let profile={quality:'Çok düşük',width:320,height:192,frames:17,fps:12,steps:12};
   let note='WebGPU bulundu. Çok düşük çözünürlük ve kısa süre profiliyle denenecek.';
-  if(gpu && !mobile && memory>=12 && cores>=12){
+  const fourGbClass=(memory>0 && memory<=4) || (!memory && cores>0 && cores<=4);
+  if(gpu && !mobile && fourGbClass){
+    profile={quality:'En düşük',width:256,height:144,frames:9,fps:8,steps:6};
+    note='4 GB sınıfı düşük bellek profili: 256×144, 9 kare ve 6 işlem adımı. Model ağırlıkları yine de belleğe sığmayabilir.';
+  }else if(gpu && !mobile && memory>=12 && cores>=12){
     profile={quality:'Çok yüksek',width:832,height:480,frames:81,fps:16,steps:30};
     note='Güçlü cihaz profili.';
   }else if(gpu && !mobile && memory>=8 && cores>=8){
