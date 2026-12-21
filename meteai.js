@@ -83,19 +83,9 @@ export default {
     
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-    // Public API access is protected by a Cloudflare Rate Limiting binding.
-    // Configure RATE_LIMITER in Worker settings (20 requests / 60 seconds per IP).
-    if (!env.RATE_LIMITER) {
-      return json({ error: "API güvenlik sınırı henüz yapılandırılmadı. Lütfen daha sonra tekrar deneyin." }, 503);
-    }
-    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
-    const rate = await env.RATE_LIMITER.limit({ key: clientIp });
-    if (!rate.success) {
-      return json({ error: "Çok fazla istek gönderildi. Lütfen biraz bekleyip tekrar dene." }, 429);
-    }
+    // Rate limiting disabled: continue serving API requests without RATE_LIMITER.
 
-    
-    if (url.pathname === "/v1/images/generations") {
+        if (url.pathname === "/v1/images/generations") {
       if (!env.AI) return json({ error: "Cloudflare Workers AI binding (AI) ayarlanmamış." }, 503);
       try {
         const body = await request.json();
