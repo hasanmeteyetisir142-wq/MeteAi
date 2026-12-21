@@ -96,8 +96,17 @@ export default {
           if (!result?.image) throw new Error("Görsel modeli boş yanıt döndürdü.");
           return imageResponse(result.image);
         } catch (error) {
-          if (isDailyQuotaError(error)) return await pollinationsImage(prompt);
-          throw error;
+          // Cloudflare görsel modeli kota, geçici servis veya boş yanıt hatası verirse yedek üreticiyi dene.
+          try {
+            const fallback = await pollinationsImage(prompt);
+            return new Response(fallback.body, {
+              status: fallback.status,
+              headers: { ...Object.fromEntries(fallback.headers), ...cors, "Cache-Control": "no-store", "X-Image-Provider": "Pollinations-Fallback" }
+            });
+          } catch (fallbackError) {
+            throw new Error("Cloudflare görsel modeli başarısız: " + (error?.message || "bilinmeyen hata") +
+              " | Ücretsiz yedek servis de başarısız: " + (fallbackError?.message || "bilinmeyen hata"));
+          }
         }
       } catch (error) {
         return json({ error: error?.message || "Görsel üretimi başarısız." }, 502);
