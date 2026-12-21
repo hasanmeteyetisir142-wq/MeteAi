@@ -364,11 +364,17 @@ if(retryImage && c.lastImageTask){
   return;
 }
 
-const isVideoRequest=/\b(video|videoyu|videoya|videosu|klip|hareketli\s+(?:görsel|resim))\b/i.test(lowerText) &&
-  /\b(yap|oluştur|üret|hazırla|çiz|dönüştür|animasyon|canlandır)\b/i.test(lowerText);
+// Catch joined/colloquial spellings such as "kedivideoso" and common
+// inflections/typos, so these requests never fall through to chat.
+const mentionsVideo=/video|vide[oö]|klip|hareketli\s*(?:görsel|resim)/iu.test(lowerText);
+const asksToCreateVideo=/\b(yap|yap\w*|oluştur\w*|üret\w*|hazırla\w*|çiz\w*|dönüştür\w*|canlandır\w*)\b/iu.test(lowerText);
+const isVideoRequest=mentionsVideo && asksToCreateVideo;
 if(isVideoRequest){
   const videoPrompt=correctedIntentText
-    .replace(/\b(?:bana\s*)?(?:bir\s*)?(?:video|klip)\s*(?:oluştur|üret|yap|hazırla)\b/ig,'')
+    .replace(/\b(?:lütfen\s*)?(?:bana\s*)?(?:bir|bi)\s*/giu,' ')
+    .replace(/video\p{L}*/giu,' ')
+    .replace(/\bklip\p{L}*/giu,' ')
+    .replace(/\b(?:yap|yap\w*|oluştur\w*|üret\w*|hazırla\w*|çiz\w*|dönüştür\w*|canlandır\w*)\b/giu,' ')
     .replace(/\s+/g,' ').trim() || correctedIntentText;
   await generateVideo(videoPrompt,waiting,c,imageAttachment?.data||null);
   pendingAttachments=[];renderAttachments();
