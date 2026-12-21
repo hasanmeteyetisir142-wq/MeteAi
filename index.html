@@ -211,23 +211,24 @@ async function inspectLocalVideoDevice(){
   const cores=Number(navigator.hardwareConcurrency||0);
   const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
   const gpu=!!adapter;
-  let profile={quality:'Desteklenmiyor',width:0,height:0,frames:81,fps:16};
-  let note='Bu tarayıcı WebGPU desteklemiyor.';
+
+  // deviceMemory is an approximate system-memory hint, NOT GPU VRAM.
+  // Do not reject a WebGPU device based on that hint; let the model's
+  // actual availability check and allocation determine whether it can run.
+  let profile={quality:'Düşük',width:448,height:256,frames:33,fps:16};
+  let note='WebGPU algılandı. Önce düşük yük profiliyle gerçek model uyumluluğu denenecek.';
   if(gpu && !mobile && memory>=8 && cores>=8){
     profile={quality:'Yüksek',width:832,height:480,frames:81,fps:16};
-    note='Masaüstü yüksek donanım profili.';
+    note='Yüksek donanım adayı; model yüklemesi sırasında gerçek bellek uygunluğu kontrol edilecek.';
   }else if(gpu && memory>=6 && cores>=6){
     profile={quality:'Orta',width:640,height:368,frames:49,fps:16};
-    note='Orta donanım profili; yaklaşık 3 saniye.';
-  }else if(gpu && memory>=4 && cores>=4){
+    note='Orta donanım adayı; model yüklemesi sırasında gerçek bellek uygunluğu kontrol edilecek.';
+  }else if(gpu && (mobile || memory<6 || cores<6)){
     profile={quality:'Düşük',width:448,height:256,frames:33,fps:16};
-    note='Düşük donanım profili; yaklaşık 2 saniye.';
-  }else if(gpu){
-    note='WebGPU var ancak bu model için cihaz belleği/işlemci seviyesi yetersiz görünüyor.';
+    note='Düşük yük profili seçildi. Sistem belleği tahmini GPU belleğini göstermez; model uyumluluğu ayrıca sınanacak.';
   }
   return {gpu,memory,cores,mobile,profile,note,adapterInfo:adapter?.info||null};
 }
-
 async function generateVideo(prompt,bubble,chat,sourceImage=null){
   bubble.textContent='Cihazının WebGPU ve GPU kapasitesi kontrol ediliyor…';
   const device=await inspectLocalVideoDevice();
