@@ -200,60 +200,72 @@ async function generateImage(prompt, bubble, chat, forcedAction=null){
 }
 
 let localWanPipe=null;
+let localWanLoading=null;
+
 async function inspectLocalVideoDevice(){
-  const nav=navigator;
-  let gpu=false,adapterInfo=null;
-  if(nav.gpu){
-    try{
-      const adapter=await nav.gpu.requestAdapter();
-      gpu=!!adapter;
-      if(adapter&&adapter.info)adapterInfo=adapter.info;
-    }catch(_){}
-  }
-  const memory=Number(nav.deviceMemory||0);
-  const cores=Number(nav.hardwareConcurrency||0);
-  const mobile=/Android|iPhone|iPad|iPod/i.test(nav.userAgent||'');
-  let tier='unsupported',note='Bu tarayıcı WebGPU sunmuyor.';
-  let profile={quality:'—',width:0,height:0,frames:0,fps:16};
-  if(gpu&&memory>=8&&cores>=8){
-    tier='high';note='Yüksek kalite profili seçildi.';
-    profile={quality:'Yüksek',width:832,height:480,frames:81,fps:16};
-  }else if(gpu&&memory>=4&&cores>=4){
-    tier='medium';note='Orta kalite profili seçildi. Süre korunup çözünürlük azaltıldı.';
-    profile={quality:'Orta',width:672,height:384,frames:81,fps:16};
-  }else if(gpu){
-    tier='low';note='Hafif kalite profili seçildi. Süre korunup çözünürlük daha fazla azaltıldı.';
-    profile={quality:'Düşük',width:448,height:256,frames:81,fps:16};
-  }
-  return {gpu,memory,cores,mobile,tier,note,adapterInfo,profile};
-}
-async function generateVideo(prompt,bubble,chat,sourceImage=null){
-  bubble.textContent='Cihazın video üretim kapasitesi kontrol ediliyor…';
-  const device=await inspectLocalVideoDevice();
-  if(!device.gpu){
-    const message='Bu tarayıcı WebGPU desteklemiyor. Yerel video üretimi için WebGPU destekli güncel Chrome veya Edge ve uyumlu bir GPU gerekiyor. Hiçbir ücretli API kullanılmadı.';
-    bubble.textContent=message;chat.messages.push({role:'assistant',content:message});persist();return;
-  }
-  const modelId='Wan-AI/Wan2.1-T2V-1.3B-Diffusers';
-  const settings='Seçilen profil: '+device.profile.quality+' kalite, '+device.profile.width+'×'+device.profile.height+', 16 FPS, yaklaşık 5 saniye.\nModel: Wan 2.1 1.3B (ilk indirme yaklaşık 6,7 GB; ek dosyalar ve tarayıcı önbelleği daha fazla alan kullanabilir).\nÜretim cihazının GPU’sunda yapılır; video sunucuya gönderilmez.';
-  if(!window.confirm('MeteAI yerel video modeli ilk kullanımda yaklaşık 6,7 GB indirecek. Wi-Fi kullanmanı ve yeterli boş depolama alanı olmasını öneririz.\n\n'+settings+'\n\nİndirmeyi ve üretimi başlatmak istiyor musun?'))return;
-  bubble.textContent='Video modeli ve GPU uyumluluğu kontrol ediliyor…';
+  let adapter=null;
   try{
-    const lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/diffusers@0.0.1-preview.1');
-    const {DiffusionPipeline,WanPipeline,Generator,export_to_video}=lib;
-    if(!WanPipeline||!Generator||!export_to_video)throw new Error('Diffusers.js video bileşenleri yüklenemedi.');
-    const availability=await DiffusionPipeline.checkAvailability(modelId);
-    if(!availability.ok)throw new Error('Bu cihaz model için uygun görünmüyor: '+(availability.reason||'GPU/bellek uyumluluğu başarısız.'));
+    if(navigator.gpu) adapter=await navigator.gpu.requestAdapter();
+  }catch(_){}
+  const memory=Number(navigator.deviceMemory||0);
+  const cores=Number(navigator.hardwareConcurrency||0);
+  const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+  const gpu=!!adapter;
+  let profile={quality:'Desteklenmiyor',width:0,height:0,frames:81,fps:16};
+  let note='Bu tarayıcı WebGPU desteklemiyor.';
+  if(gpu && !mobile && memory>=8 && cores>=8){
+    profile={quality:'Yüksek',width:832,height:480,frames:81,fps:16};
+    note='Masaüstü yüksek donanım profili.';
+  }else if(gpu && memory>=6 && cores>=6){
+    profile={quality:'Orta',width:640,height:368,frames:49,fps:16};
+    note='Orta donanım profili; yaklaşık 3 saniye.';
+  }else if(gpu && memory>=4 && cores>=4){
+    profile={quality:'Düşük',width:448,height:256,frames:33,fps:16};
+    note='Düşük donanım profili; yaklaşık 2 saniye.';
+  }else if(gpu){
+    note='WebGPU var ancak bu model için cihaz belleği/işlemci seviyesi yetersiz görünüyor.';
+  }
+  return {gpu,memory,cores,mobile,profile,note,adapterInfo:adapter?.info||null};
+}
+
+async function generateVideo(prompt,bubble,chat,sourceImage=null){
+  bubble.textContent='Cihazının WebGPU ve GPU kapasitesi kontrol ediliyor…';
+  const device=await inspectLocalVideoDevice();
+  if(!device.gpu || !device.profile.width){
+    const message=device.note+' Yerel video üretimi için güncel Chrome/Edge ve yeterli GPU belleği gerekiyor. Video sunucuya gönderilmedi.';
+    bubble.textContent=message;
+    chat.messages.push({role:'assistant',content:message});persist();return;
+  }
+
+  const modelId='Wan-AI/Wan2.1-T2V-1.3B-Diffusers';
+  const seconds=(device.profile.frames/device.profile.fps).toFixed(1);
+  const settings='Cihaz profili: '+device.profile.quality+' · '+device.profile.width+'×'+device.profile.height+' · '+device.profile.fps+' FPS · yaklaşık '+seconds+' saniye.\nModel: Wan 2.1 1.3B. İlk indirme yaklaşık 6,7 GB; ek önbellek alanı gerekebilir.\nÜretim yalnızca bu cihazın GPU’sunda yapılır.';
+  if(!window.confirm('MeteAI video modelini ilk kullanımda yaklaşık 6,7 GB indirecek. Wi-Fi ve yeterli boş alan önerilir.\n\n'+settings+'\n\nDevam edilsin mi?'))return;
+
+  try{
+    bubble.textContent='Video motoru yükleniyor…';
     if(!localWanPipe){
-      bubble.textContent='Wan 2.1 modeli indiriliyor ve GPU belleğine hazırlanıyor. İlk indirme birkaç GB sürebilir; sayfayı kapatma…';
-      localWanPipe=await WanPipeline.from_pretrained(modelId);
-      // Belleği sınırlı cihazlarda GPU belleğini rahatlatır.
-      if(typeof localWanPipe.enable_model_cpu_offload==='function')localWanPipe.enable_model_cpu_offload();
-      bubble.textContent='Video modeli hazır. Üretim başlıyor…';
-      // Hızlandırıcı LoRA lisansı ticari kullanım için uygun olmadığından varsayılan olarak eklenmez.
+      if(!localWanLoading){
+        localWanLoading=(async()=>{
+          const lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/diffusers@0.0.1-preview.1');
+          const {WanPipeline,Generator,export_to_video}=lib;
+          if(!WanPipeline || !Generator || !export_to_video) throw new Error('Diffusers.js Wan video bileşenleri bulunamadı.');
+          const {ok,reason}=await lib.DiffusionPipeline.checkAvailability(modelId);
+          if(!ok) throw new Error('Bu cihaz Wan modelini çalıştıramıyor: '+(reason||'GPU/bellek kontrolü başarısız.'));
+          const pipe=await WanPipeline.from_pretrained(modelId,{dtype:'float16'});
+          if(typeof pipe.enable_model_cpu_offload==='function') pipe.enable_model_cpu_offload();
+          return {pipe,Generator,export_to_video};
+        })();
+      }
+      const loaded=await localWanLoading;
+      localWanPipe=loaded;
+      localWanLoading=null;
     }
-    const {frames}=await localWanPipe({
-      prompt:String(prompt||'A cinematic scene, smooth camera movement, detailed lighting'),
+
+    const {pipe,Generator,export_to_video}=localWanPipe;
+    bubble.textContent='Video cihazının GPU’sunda oluşturuluyor… Bu işlem donanıma göre uzun sürebilir.';
+    const {frames}=await pipe({
+      prompt:String(prompt||'A cinematic scene with smooth natural movement'),
       height:device.profile.height,
       width:device.profile.width,
       num_frames:device.profile.frames,
@@ -261,21 +273,27 @@ async function generateVideo(prompt,bubble,chat,sourceImage=null){
       guidance_scale:5,
       generator:new Generator().manual_seed(Math.floor(Math.random()*2147483647))
     });
-    if(!frames||!frames[0])throw new Error('Model video karelerini oluşturamadı.');
-    bubble.textContent='Video dosyası hazırlanıyor…';
+    if(!frames || !frames[0]) throw new Error('Wan modeli video kareleri döndürmedi.');
+    bubble.textContent='MP4 dosyası hazırlanıyor…';
     const videoBlob=await export_to_video(frames[0],undefined,device.profile.fps);
-    if(!videoBlob||!videoBlob.size)throw new Error('Video dosyası boş döndü.');
+    if(!videoBlob || !videoBlob.size) throw new Error('Video dosyası oluşturulamadı.');
     const videoUrl=URL.createObjectURL(videoBlob);
-    const summary='Video oluşturuldu. '+device.profile.quality+' kalite · '+device.profile.width+'×'+device.profile.height+' · 16 FPS · yaklaşık 5 saniye. Üretim bu cihazın GPU’sunda yapıldı.';
+    const summary='Video oluşturuldu. '+device.profile.quality+' kalite · '+device.profile.width+'×'+device.profile.height+' · '+device.profile.fps+' FPS · yaklaşık '+seconds+' saniye. Üretim bu cihazın GPU’sunda yapıldı.';
     bubble.textContent=summary;
-    const player=document.createElement('video');player.controls=true;player.playsInline=true;player.src=videoUrl;player.style.cssText='display:block;width:min(100%,640px);margin-top:12px;border-radius:12px;background:#000';
-    const download=document.createElement('a');download.href=videoUrl;download.download='meteai-video.mp4';download.textContent='⬇ Videoyu indir';download.style.cssText='display:inline-block;margin-top:10px;padding:9px 13px;border-radius:9px;background:#263b65;color:#fff;text-decoration:none';
+    const player=document.createElement('video');
+    player.controls=true;player.playsInline=true;player.src=videoUrl;
+    player.style.cssText='display:block;width:min(100%,640px);margin-top:12px;border-radius:12px;background:#000';
+    const download=document.createElement('a');
+    download.href=videoUrl;download.download='meteai-video.mp4';
+    download.textContent='⬇ Videoyu indir';
+    download.style.cssText='display:inline-block;margin-top:10px;padding:9px 13px;border-radius:9px;background:#263b65;color:#fff;text-decoration:none';
     bubble.append(player,download);
     chat.messages.push({role:'assistant',content:summary});persist();
   }catch(err){
-    localWanPipe=null;
-    const message='Yerel video üretimi başlatılamadı: '+(err&&err.message?err.message:String(err))+'\n\nBu deneme için ücretli API kullanılmadı. Uyumlu GPU, tarayıcı belleği ve model dosyaları gerekebilir.';
-    bubble.textContent=message;chat.messages.push({role:'assistant',content:message});persist();
+    localWanLoading=null;
+    const message='Yerel video üretimi başarısız: '+(err&&err.message?err.message:String(err))+'\n\nÜcretli video API’si kullanılmadı. Model indirme, tarayıcı desteği ve GPU belleğini kontrol et.';
+    bubble.textContent=message;
+    chat.messages.push({role:'assistant',content:message});persist();
   }
 }
 
