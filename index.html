@@ -163,7 +163,7 @@ async function classifyImageAction(prompt,hasPrevious){
   }catch(_){return "create"}
 }
 const SUBJECT_LOCKS=[
- {re:/\b(insan|insanı|insanın|kişi|kişiyi|adam|adamı|adamın|kadın|kadını|çocuk|çocuğu|bebek)\b/i,en:"person"},
+ {re:/(?:^|[^\p{L}])(insan|insanı|insanın|kişi|kişiyi|adam|adamı|adamın|kadın|kadını|kız|kızı|kızın|kızlar|erkek|erkeği|erkeğin|oğlan|oğlanı|çocuk|çocuğu|bebek)(?=$|[^\p{L}])/iu,en:"person"},
  {re:/\bbiber\b/i,en:"bell pepper"},{re:/\bpatates\b/i,en:"potato"},
  {re:/\bkedi\b/i,en:"cat"},{re:/\bköpek\b/i,en:"dog"},
  {re:/\bmuz\b/i,en:"banana"},{re:/\bsakal\b/i,en:"beard"},
@@ -198,9 +198,13 @@ async function generateImage(prompt, bubble, chat, forcedAction=null){
     if(prep.ok){const pd=await prep.json();const translated=pd.choices?.[0]?.message?.content?.trim();if(translated){if(/^CLARIFY\\s*:/i.test(translated)){const question=translated.replace(/^CLARIFY\\s*:\\s*/i,'').trim();if(question){bubble.textContent=question;chat.messages.push({role:'assistant',content:question});chat.lastImageTask=null;persist();return;}}else imagePrompt=translated;}}
   }catch(_){}
   if(action==='create' && lockedSubject){
-    const isHuman=/\b(insan|insanı|insanın|kişi|kişiyi|adam|kadın|çocuk|bebek)\b/i.test(prompt);
+    const humanWords=/(?:^|[^\p{L}])(insan|insanı|insanın|kişi|kişiyi|adam|adamı|adamın|kadın|kadını|kız|kızı|kızın|kızlar|erkek|erkeği|erkeğin|oğlan|oğlanı|çocuk|çocuğu|bebek)(?=$|[^\p{L}])/iu;
+    const isHuman=humanWords.test(prompt);
     if(isHuman){
-      imagePrompt="Create a NEW, original, photorealistic photograph. The MAIN SUBJECT MUST BE a real human person, clearly visible and recognizable as a human. Show a natural ordinary person in a believable real-world setting, with realistic face, skin texture, hair, clothing, anatomy, natural lighting and photographic camera detail. This is a human photo request, NOT a mosque, NOT a building, NOT a landscape, NOT an object, and NOT an illustration. Do not replace the person with anything else. User's exact request: "+prompt+". Other details only if they do not change the human subject: "+imagePrompt;
+      const female=/(?:^|[^\p{L}])(kız|kızı|kızın|kızlar|kadın|kadını)(?=$|[^\p{L}])/iu.test(prompt);
+      const male=/(?:^|[^\p{L}])(erkek|erkeği|erkeğin|oğlan|oğlanı|adam|adamı|adamın)(?=$|[^\p{L}])/iu.test(prompt);
+      const genderInstruction=female&&!male?" The person MUST be female: a girl or woman, clearly feminine in appearance. Do NOT generate a boy or man.":male&&!female?" The person MUST be male: a boy or man, clearly masculine in appearance. Do NOT generate a girl or woman.":female&&male?" The user mentioned both female and male people; include both, unless the exact request specifies otherwise.":" The user's request does not specify gender; choose a natural person without overriding any other stated details.";
+      imagePrompt="Create a NEW, original, photorealistic photograph. The MAIN SUBJECT MUST BE a real human person, clearly visible and recognizable as a human."+genderInstruction+" Show a natural person in a believable real-world setting, with realistic face, skin texture, hair, clothing, anatomy, natural lighting and photographic camera detail. This is a human photo request, NOT a mosque, NOT a building, NOT a landscape, NOT an object, and NOT an illustration. Do not replace the person with anything else. User's exact request: "+prompt+". Other details only if they do not change the human subject or requested gender: "+imagePrompt;
     }else{
       imagePrompt="Create a NEW, original image. MANDATORY MAIN SUBJECT: "+lockedSubject.en+". Depict this exact subject clearly and prominently. Do not substitute it with another subject. User's exact request: "+prompt+". Additional compatible details: "+imagePrompt;
     }
