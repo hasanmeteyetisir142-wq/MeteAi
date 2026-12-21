@@ -120,23 +120,20 @@ function correctTurkishIntentTypos(value){
 }
 async function detectImageIntent(text){
   const normalized=correctTurkishIntentTypos(text).toLocaleLowerCase('tr-TR').trim();
-  // Açıkça "2*2=5 yap" gibi istenen ifade/denklemi görsele dönüştür.
-  if(/(?:^|\s)\d+\s*[x×*+]\s*\d+\s*=\s*[-+]?\d+/.test(normalized) &&
-     /\b(yap|çiz|resmet|oluştur|üret|göster|tasarla)\b/i.test(normalized)) return true;
-  if(/\b(anlat|açıkla|öğret|hesapla|çöz|nedir|nasıl|neden|kaç|kim|nerede|ne zaman)\b/i.test(normalized) &&
-     !/\b(görsel|resim|fotoğraf|çiz|resmet|üret|oluştur)\b/i.test(normalized)) return false;
+  const asksToDepict=/\b(?:yap\w*|çiz\w*|resmet\w*|oluştur\w*|olustur\w*|üret\w*|uret\w*|tasarla\w*|hazırla\w*)\b/iu.test(normalized);
+  const namesImage=/\b(?:görsel|resim|resmini|resmi|fotoğraf|fotoğrafı|fotoğrafını|fotoraf|portre|çizim|illustration|image|picture)\b/iu.test(normalized);
+  const namesSubject=/\b(?:insan|kişi|adam|kadın|çocuk|bebek|kedi|köpek|biber|patates|muz|araba|cami|ev|robot|ejderha|çiçek|panda|kuş|dağ|deniz|gezegen|karakter|logo)\b/iu.test(normalized);
+  if(asksToDepict && (namesImage || namesSubject)) return true;
+  if(/(?:^|\s)\d+\s*[x×*+]\s*\d+\s*=\s*[-+]?\d+/.test(normalized) && asksToDepict) return true;
+  if(/\b(anlat|açıkla|öğret|hesapla|çöz|nedir|nasıl|neden|kaç|kim|nerede|ne zaman)\b/i.test(normalized) && !asksToDepict) return false;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},signal:activeController?.signal,body:JSON.stringify({
-      messages:[
-        {role:'system',content:'Strict image-intent classifier. Return exactly {"image_request":true} or {"image_request":false}. TRUE only for a real request to create/draw/generate/show an image or edit the current image. Understand colloquial Turkish and typos. FALSE for greetings, explanations, facts, sports/game questions, math, calculations and text-only tasks. TRUE examples: "bana biber yap", "domates yiyen insanın resmini yap", "anime kedi çiz", "yüzen panda resmi üret", "şu resme gözlük ekle", "2*2=5 yap" (create an image visibly depicting the exact equation). FALSE examples: "2*2 kaç eder", "futbol oyununu anlat", "naber", "biberin faydaları", "sakal nasıl çıkar". When the user explicitly gives a subject, phrase, equation, or idea and asks to yap/çiz/resmet/oluştur/üret, create an image of exactly that content, even if abstract, unusual, impossible, or factually false. Do not correct or reinterpret the requested depiction. Do not infer image generation from "yap" alone without depictable content.'},
-        {role:'user',content:normalized}
-      ],temperature:0,max_completion_tokens:60
+      messages:[{role:'system',content:'Return exactly {"image_request":true} or {"image_request":false}. TRUE only for explicit image creation or editing requests. FALSE for text-only explanations and questions.'},{role:'user',content:normalized}],
+      temperature:0,max_completion_tokens:60
     })});
     if(!r.ok)return false;
     const d=await r.json(),raw=String(d.choices?.[0]?.message?.content||'').trim();
-    try{return JSON.parse(raw).image_request===true;}catch(_){
-      return /"image_request"\s*:\s*true/i.test(raw) && !/"image_request"\s*:\s*false/i.test(raw);
-    }
+    try{return JSON.parse(raw).image_request===true;}catch(_){return /"image_request"\s*:\s*true/i.test(raw)&&!/"image_request"\s*:\s*false/i.test(raw);}
   }catch(_){return false}
 }
 async function classifyImageAction(prompt,hasPrevious){
@@ -210,13 +207,13 @@ async function generateImage(prompt, bubble, chat, forcedAction=null){
   if(!r.ok){let msg='Görsel işlemi başarısız ('+r.status+')';try{const e=await r.json();msg=e.error||msg}catch{}throw new Error(msg)}
   const blob=await r.blob();
   if(!blob.type.startsWith('image/'))throw new Error('Sunucu görsel yerine farklı bir yanıt gönderdi.');
-  const bytes=new Uint8Array(await blob.arrayBuffer());
-  let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
   const dataUrl=await imageToReferenceDataUrl(blob);
+  const img=document.createElement('img');img.className='generated-image';img.alt=prompt;img.src=dataUrl;
+  try{await img.decode();}catch(_){throw new Error('Sunucu görsel dosyası döndürdü ancak tarayıcı görseli açamadı. Yeniden dene.');}
+  if(!img.naturalWidth||!img.naturalHeight)throw new Error('Görsel dosyası boş veya bozuk geldi. Başarılı sayılmadı.');
   setPreviousImage(chat.id,dataUrl);
-  const imageUrl=URL.createObjectURL(blob);
   bubble.textContent=(action==='edit'?'Görsel düzenlendi: ':'Yeni görsel oluşturuldu: ')+prompt;
-  const img=document.createElement('img');img.className='generated-image';img.alt=prompt;img.src=imageUrl;img.onload=()=>URL.revokeObjectURL(imageUrl);bubble.append(img);
+  bubble.append(img);
   chat.messages.push({role:'assistant',content:(action==='edit'?'Görsel düzenlendi: ':'Görsel oluşturuldu: ')+prompt,imageData:dataUrl});
   chat.lastImageTask=null;persist();
 }
@@ -341,7 +338,7 @@ function renderHistory(){const el=$('#history');el.innerHTML='';chats.forEach(c=
 $('#trashToggle').onclick=()=>{trashVisible=!trashVisible;renderTrash();$('#trashToggle').textContent=trashVisible?'🗑 Çöp kutusunu gizle':'🗑 Çöp kutusu'};
 function current(){return chats.find(c=>c.id===active)}
 function fresh(){const c={id:crypto.randomUUID(),title:'Yeni sohbet',messages:[]};chats.unshift(c);active=c.id;persist();renderChat();$('#prompt').focus()}
-function renderHistory(){const el=$('#history');el.innerHTML='';chats.forEach(c=>{const b=document.createElement('button');b.textContent=c.title;b.onclick=()=>{active=c.id;renderChat()};el.append(b)})}
+
 function renderAssistantText(container,raw){
  container.innerHTML='';
  const lines=String(raw||'').split('\n');let inCode=false,codeLines=[];
