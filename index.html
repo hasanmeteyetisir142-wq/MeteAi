@@ -204,28 +204,31 @@ let localWanLoading=null;
 
 async function inspectLocalVideoDevice(){
   let adapter=null;
-  try{
-    if(navigator.gpu) adapter=await navigator.gpu.requestAdapter();
-  }catch(_){}
+  try{if(navigator.gpu) adapter=await navigator.gpu.requestAdapter();}catch(_){}
   const memory=Number(navigator.deviceMemory||0);
   const cores=Number(navigator.hardwareConcurrency||0);
   const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
   const gpu=!!adapter;
 
-  // deviceMemory is an approximate system-memory hint, NOT GPU VRAM.
-  // Do not reject a WebGPU device based on that hint; let the model's
-  // actual availability check and allocation determine whether it can run.
-  let profile={quality:'Düşük',width:448,height:256,frames:33,fps:16};
-  let note='WebGPU algılandı. Önce düşük yük profiliyle gerçek model uyumluluğu denenecek.';
-  if(gpu && !mobile && memory>=8 && cores>=8){
-    profile={quality:'Yüksek',width:832,height:480,frames:81,fps:16};
-    note='Yüksek donanım adayı; model yüklemesi sırasında gerçek bellek uygunluğu kontrol edilecek.';
-  }else if(gpu && memory>=6 && cores>=6){
-    profile={quality:'Orta',width:640,height:368,frames:49,fps:16};
-    note='Orta donanım adayı; model yüklemesi sırasında gerçek bellek uygunluğu kontrol edilecek.';
-  }else if(gpu && (mobile || memory<6 || cores<6)){
-    profile={quality:'Düşük',width:448,height:256,frames:33,fps:16};
-    note='Düşük yük profili seçildi. Sistem belleği tahmini GPU belleğini göstermez; model uyumluluğu ayrıca sınanacak.';
+  // deviceMemory is only an approximate system-RAM hint, not GPU VRAM.
+  // Use it only to choose a cautious starting profile, never as a hard rejection.
+  let profile={quality:'Çok düşük',width:320,height:192,frames:17,fps:12,steps:12};
+  let note='WebGPU bulundu. Çok düşük çözünürlük ve kısa süre profiliyle denenecek.';
+  if(gpu && !mobile && memory>=12 && cores>=12){
+    profile={quality:'Çok yüksek',width:832,height:480,frames:81,fps:16,steps:30};
+    note='Güçlü cihaz profili.';
+  }else if(gpu && !mobile && memory>=8 && cores>=8){
+    profile={quality:'Yüksek',width:640,height:368,frames:49,fps:16,steps:24};
+    note='Yüksek cihaz profili.';
+  }else if(gpu && memory>=6 && cores>=6 && !mobile){
+    profile={quality:'Orta',width:512,height:288,frames:33,fps:14,steps:20};
+    note='Orta cihaz profili.';
+  }else if(gpu && memory>=4 && cores>=4 && !mobile){
+    profile={quality:'Düşük',width:384,height:224,frames:25,fps:12,steps:16};
+    note='Düşük cihaz profili; çözünürlük ve süre azaltıldı.';
+  }else if(gpu){
+    profile={quality:'Çok düşük',width:320,height:192,frames:17,fps:12,steps:12};
+    note='Zayıf veya mobil cihaz profili; çözünürlük, kare sayısı ve işlem adımı azaltıldı.';
   }
   return {gpu,memory,cores,mobile,profile,note,adapterInfo:adapter?.info||null};
 }
@@ -270,7 +273,7 @@ async function generateVideo(prompt,bubble,chat,sourceImage=null){
       height:device.profile.height,
       width:device.profile.width,
       num_frames:device.profile.frames,
-      num_inference_steps:30,
+      num_inference_steps:device.profile.steps,
       guidance_scale:5,
       generator:new Generator().manual_seed(Math.floor(Math.random()*2147483647))
     });
@@ -279,7 +282,7 @@ async function generateVideo(prompt,bubble,chat,sourceImage=null){
     const videoBlob=await export_to_video(frames[0],undefined,device.profile.fps);
     if(!videoBlob || !videoBlob.size) throw new Error('Video dosyası oluşturulamadı.');
     const videoUrl=URL.createObjectURL(videoBlob);
-    const summary='Video oluşturuldu. '+device.profile.quality+' kalite · '+device.profile.width+'×'+device.profile.height+' · '+device.profile.fps+' FPS · yaklaşık '+seconds+' saniye. Üretim bu cihazın GPU’sunda yapıldı.';
+    const summary='Video oluşturuldu. '+device.profile.quality+' kalite · '+device.profile.width+'×'+device.profile.height+' · '+device.profile.fps+' FPS · yaklaşık '+seconds+' saniye · '+device.profile.steps+' işlem adımı. Üretim bu cihazın GPU’sunda yapıldı.';
     bubble.textContent=summary;
     const player=document.createElement('video');
     player.controls=true;player.playsInline=true;player.src=videoUrl;
