@@ -21,7 +21,7 @@ export default {
     // Classic uç noktanın sınırı IP başına 45 saniyede bir görseldir.
     async function pollinationsImage(prompt) {
       const endpoint = "https://image.pollinations.ai/prompt/" +
-        encodeURIComponent(prompt) + "?width=768&height=768";
+        encodeURIComponent(prompt) + "?width=768&height=768&seed=" + Math.floor(Math.random() * 2147483647);
       // Pollinations ücretsiz uç noktası IP başına yaklaşık 45 saniyede bir görsel verir.
       // Sınır doluysa Retry-After kadar bekle ve otomatik olarak yalnızca bir kez yeniden dene.
       let response = await fetch(endpoint, {
