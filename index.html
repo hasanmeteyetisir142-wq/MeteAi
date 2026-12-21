@@ -156,7 +156,7 @@ async function classifyImageAction(prompt,hasPrevious){
   }catch(_){return "create"}
 }
 const SUBJECT_LOCKS=[
- {re:/\b(insan|kişi)\b/i,en:"person"},
+ {re:/\b(insan|insanı|insanın|kişi|kişiyi|adam|adamı|adamın|kadın|kadını|çocuk|çocuğu|bebek)\b/i,en:"person"},
  {re:/\bbiber\b/i,en:"bell pepper"},{re:/\bpatates\b/i,en:"potato"},
  {re:/\bkedi\b/i,en:"cat"},{re:/\bköpek\b/i,en:"dog"},
  {re:/\bmuz\b/i,en:"banana"},{re:/\bsakal\b/i,en:"beard"},
