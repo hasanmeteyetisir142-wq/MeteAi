@@ -95,7 +95,7 @@ function correctTurkishIntentTypos(value){
   const fixes={
     'yp':'yap','ysp':'yap','yağ':'yap','yappp':'yap','yapppp':'yap','keedi':'kedi','kedii':'kedi','videosuyap':'video yap','videoyap':'video yap','videoüret':'video üret','videooluştur':'video oluştur','videohazırla':'video hazırla','ciz':'çiz','resm':'resim','resni':'resmi','gorsel':'görsel',
     'kiyafeli':'kıyafetli','kiyfetli':'kıyafetli','kiyafetlii':'kıyafetli','bibber':'biber','biberi':'biber','kedii':'kedi','kopek':'köpek','footbol':'futbol','futboll':'futbol',
-    'sakal':'sakal','biyik':'bıyık','olustur':'oluştur','duzenle':'düzenle','degistir':'değiştir','renklendir':'renklendir','gercekci':'gerçekçi','fotograf':'fotoğraf','seker':'şeker','detyaı':'detayı'
+    'sakal':'sakal','biyik':'bıyık','olustur':'oluştur','duzenle':'düzenle','degistir':'değiştir','renklendir':'renklendir','gercekci':'gerçekçi','fotograf':'fotoğraf','fotoraf':'fotoğraf','fotorafı':'fotoğrafı','fotorafi':'fotoğrafı','insna':'insan','bişekilde':'bir şekilde','seker':'şeker','detyaı':'detayı'
   };
   return String(value||'').replace(/[\p{L}\p{N}ıİğĞüÜşŞöÖçÇ]+/giu,word=>{
     const lower=word.toLocaleLowerCase('tr-TR');
@@ -143,6 +143,7 @@ async function classifyImageAction(prompt,hasPrevious){
   }catch(_){return "create"}
 }
 const SUBJECT_LOCKS=[
+ {re:/\b(insan|kişi)\b/i,en:"person"},
  {re:/\bbiber\b/i,en:"bell pepper"},{re:/\bpatates\b/i,en:"potato"},
  {re:/\bkedi\b/i,en:"cat"},{re:/\bköpek\b/i,en:"dog"},
  {re:/\bmuz\b/i,en:"banana"},{re:/\bsakal\b/i,en:"beard"},
