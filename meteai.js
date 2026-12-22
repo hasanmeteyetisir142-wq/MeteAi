@@ -290,7 +290,11 @@ export default {
             model,
             status: upstream.status,
             requestId: upstream.headers.get("x-request-id") || "yok",
-            detail: responseText.slice(0, 1200) || "Groq hata açıklaması göndermedi."
+            detail: responseText.slice(0, 1200) || "Groq hata gövdesi boş döndü.",
+            statusText: upstream.statusText || "",
+            contentType: upstream.headers.get("content-type") || "yok",
+            contentLength: upstream.headers.get("content-length") || "yok",
+            groqRegion: upstream.headers.get("x-groq-region") || "yok"
           });
 
           // Sadece model/parametre/kota kaynaklı hatalarda yedek modeli dene.
