@@ -292,7 +292,7 @@ export default {
                     part && (
                       (part.type === "text" && typeof part.text === "string") ||
                       (part.type === "image_url" && typeof part.image_url?.url === "string" &&
-                        /^data:image\\/(?:jpeg|png|webp);base64,/i.test(part.image_url.url))
+                        /^data:image\/(?:jpeg|png|webp);base64,/i.test(part.image_url.url))
                     )
                   ).slice(0, 7)
                 : JSON.stringify(message.content ?? "")
@@ -313,13 +313,13 @@ export default {
         if (systemText) {
           const firstUser = messages.find(message => message.role === "user");
           if (firstUser) {
-            const instruction = "Talimatlar:\\n" + systemText + "\\n\\nKullanıcı mesajı:";
+            const instruction = "Talimatlar:\n" + systemText + "\n\nKullanıcı mesajı:";
             if (Array.isArray(firstUser.content)) {
               firstUser.content = [{ type: "text", text: instruction }, ...firstUser.content];
             } else {
-              firstUser.content = instruction + "\\n" + firstUser.content;
+              firstUser.content = instruction + "\n" + firstUser.content;
             }
-          } else messages.unshift({ role: "user", content: "Talimatlar:\\n" + systemText });
+          } else messages.unshift({ role: "user", content: "Talimatlar:\n" + systemText });
         }
 
         // 2026'da aktif Groq reasoning modelleri; eski Llama modelleri kullanımdan kaldırıldı.
