@@ -245,6 +245,35 @@ export default {
       }
     }
 
+    if (url.pathname === "/v1/search") {
+      try {
+        const body = await request.json();
+        const query = String(body.query || "").trim().slice(0, 240);
+        if (!query) return json({ error: "Aranacak ifade gerekli." }, 400);
+        const upstream = await fetch("https://api.duckduckgo.com/?q=" + encodeURIComponent(query) + "&format=json&no_html=1&skip_disambig=1", {
+          headers: { "Accept": "application/json", "User-Agent": "MeteAI/1.0" },
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!upstream.ok) return json({ error: "Arama servisi yanıt vermedi (HTTP " + upstream.status + ")." }, 502);
+        const data = await upstream.json();
+        const results = [];
+        if (data.AbstractText) results.push({ title: data.Heading || query, text: data.AbstractText, url: data.AbstractURL || "" });
+        const collect = items => {
+          for (const item of (items || [])) {
+            if (item.Topics) collect(item.Topics);
+            else if (item.Text) {
+              const match = String(item.Text).match(/^(.*) - (https?:.*)$/);
+              results.push({ title: match?.[1] || String(item.Text).slice(0, 100), text: String(item.Text), url: item.FirstURL || match?.[2] || "" });
+            }
+            if (results.length >= 6) break;
+          }
+        };
+        collect(data.RelatedTopics);
+        return json({ query, provider: "DuckDuckGo Instant Answer", results: results.slice(0, 6), note: results.length ? "" : "Bu sorgu için anlık özet bulunamadı. Daha farklı anahtar kelimelerle dene." });
+      } catch (error) {
+        return json({ error: error?.message || "İnternet araması başarısız." }, 502);
+      }
+    }
     if (url.pathname === "/v1/chat/completions") {
       try {
         const body = await request.json();
