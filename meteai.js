@@ -250,8 +250,9 @@ export default {
         const body = await request.json();
         if (!env.GROQ_API_KEY) return json({ error: "GROQ_API_KEY Worker secret ayarlanmamış." }, 503);
 
-        // Sohbet geçmişini Groq'un kabul ettiği standart mesaj biçimine dönüştür.
-        const messages = (Array.isArray(body.messages) ? body.messages : [])
+        // Groq'un güncel reasoning modelleri system rolünü her zaman kabul etmeyebilir.
+        // Sistem talimatını ilk kullanıcı mesajına ekleyerek uyumluluğu artır.
+        const incoming = (Array.isArray(body.messages) ? body.messages : [])
           .filter(message => message && ["system", "user", "assistant"].includes(message.role))
           .map(message => ({
             role: message.role,
@@ -261,12 +262,27 @@ export default {
           }))
           .filter(message => message.content.length > 0);
 
-        if (!messages.length) return json({ error: "Sohbet mesajı boş veya geçersiz." }, 400);
+        if (!incoming.length) return json({ error: "Sohbet mesajı boş veya geçersiz." }, 400);
 
-        // Önce Groq'un standart üretim modellerini kullan; gerekirse yedek modele geç.
+        const systemText = incoming
+          .filter(message => message.role === "system")
+          .map(message => message.content)
+          .join("\n\n");
+        const messages = incoming
+          .filter(message => message.role !== "system")
+          .map(message => ({ ...message }));
+
+        if (!messages.length) return json({ error: "Kullanıcı mesajı boş veya geçersiz." }, 400);
+        if (systemText) {
+          const firstUser = messages.find(message => message.role === "user");
+          if (firstUser) firstUser.content = "Talimatlar:\n" + systemText + "\n\nKullanıcı mesajı:\n" + firstUser.content;
+          else messages.unshift({ role: "user", content: "Talimatlar:\n" + systemText });
+        }
+
+        // 2026'da aktif Groq reasoning modelleri; eski Llama modelleri kullanımdan kaldırıldı.
         const models = [
-          "llama-3.3-70b-versatile",
-          "llama-3.1-8b-instant",
+          "openai/gpt-oss-20b",
+          "qwen/qwen3.8-27b",
           "openai/gpt-oss-120b"
         ];
         const attempts = [];
@@ -283,6 +299,7 @@ export default {
               model,
               messages,
               max_completion_tokens: 1200,
+              reasoning_effort: "low",
               stream: false
             })
           });
@@ -302,7 +319,7 @@ export default {
           attempts.push({
             model,
             status: upstream.status,
-            requestId: upstream.headers.get("x-request-id") || "yok",
+            requestId: upstream.headers.get("x-request-id") || upstream.headers.get("x-groq-request-id") || "yok",
             detail: responseText.slice(0, 1200) || "Groq hata gövdesi boş döndü.",
             statusText: upstream.statusText || "",
             contentType: upstream.headers.get("content-type") || "yok",
@@ -310,8 +327,7 @@ export default {
             groqRegion: upstream.headers.get("x-groq-region") || "yok"
           });
 
-          // Sadece model/parametre/kota kaynaklı hatalarda yedek modeli dene.
-          if (![400, 404, 429].includes(upstream.status)) break;
+          if (![400, 404, 429, 500, 502, 503].includes(upstream.status)) break;
         }
 
         return json({
