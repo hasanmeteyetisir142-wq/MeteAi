@@ -476,7 +476,7 @@ const followupImageEdit=explicitEditIntent || (hasPreviousImage && (
 const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(correctedIntentText));
 if(isVisualRequest){
   const explicitSexualImageRequest=/(?:\bam\b|vajina|penis|genital|cinsel organ|pornograf|porno|çıplaklık|çıplak\s+(?:kadın|erkek|insan)|nude|naked|explicit sex)/iu.test(correctedIntentText)
-    && /(?:resim|görsel|fotoğraf|çiz|oluştur|üret|yap|göster|tasarla)/iu.test(correctedIntentText);
+    && /(?:resim|resmi|resmini|görsel|fotoğraf|çiz|oluştur|üret|yap|göster|tasarla|at)/iu.test(correctedIntentText);
   if(explicitSexualImageRequest){
     const safeReply='Bu tür açık cinsel içerikli görselleri oluşturamam. Başka bir görsel fikri istersen yardımcı olabilirim.';
     waiting.textContent=safeReply;c.messages.push({role:'assistant',content:safeReply});persist();return;
