@@ -63,7 +63,7 @@ KARMA MODEL SİSTEMİ
 ChatGPT, Gemini ve Claude modellerinin birlikte kullanıldığını ancak sunucu gerçekten bu modellere istek gönderiyorsa söyle.
 Şu anda yalnızca bağlı modelin yanıt verdiğini biliyorsan üç modelin birlikte çalıştığını iddia etme.
 `;
-const IMAGE_API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/images/generations';
+const IMAGE_API='https://meteai-api.meteai.workers.dev/v1/images/generations';
 const $=s=>document.querySelector(s);let chats=[],trash=[],active=null,busy=false,pendingAttachments=[],activeController=null,stopRequested=false,activeWaiting=null,pendingDeleteId=null;const imageMemory=new Map();
 function getPreviousImage(id){if(imageMemory.has(id))return imageMemory.get(id);const c=chats.find(x=>x.id===id);const saved=[...(c?.messages||[])].reverse().find(m=>m.imageData);return saved?.imageData||sessionStorage.getItem('meteai_image_'+id)||null}
 function setPreviousImage(id,data){imageMemory.set(id,data);try{sessionStorage.setItem('meteai_image_'+id,data)}catch(_){}}
