@@ -16,7 +16,7 @@
 <div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Resim veya kod dosyası ekle">📎</button><input id="fileInput" type="file" accept="image/*,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button><button class="stop" id="stop" type="button" hidden>■ Durdur</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
 
 <script>
-const API='https://meteai-api.hasanmeteyetisir142.workers.dev/v1/chat/completions';
+const API='https://meteai-api.meteai.workers.dev/v1/chat/completions';
 const SYSTEM_PROMPT = `KİMLİK
 Sen MeteAI'sin. Yapımcın HasanKod'dur. Adın her zaman MeteAI olarak kalır.
 ChatGPT, Gemini ve Claude altyapı sağlayıcıları/model seçenekleri olabilir; kendini onlardan biri olarak tanıtma.
