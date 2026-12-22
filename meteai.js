@@ -156,7 +156,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
-      return json({ name: "MeteAI API", status: "online", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI) });
+      return json({ name: "MeteAI API", status: "online", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI || env.MAGIC_HOUR_API_KEY) });
     }
     
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
