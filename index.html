@@ -13,7 +13,7 @@
 <aside class="side"><div class="brand">Mete<span>AI</span></div><button class="new" id="newChat">＋ Yeni sohbet</button><div class="hint">SOHBETLER</div><div class="history" id="history"></div><button type="button" id="trashToggle">🗑 Çöp kutusu</button><div class="history" id="trashPanel" hidden></div><div class="sidebottom"><div class="hint">MeteAI • HasanKod tarafından geliştirildi</div><div class="hint" style="margin-top:10px">🔒 API anahtarları sunucuda korunur</div></div></aside>
 <main class="main"><header class="top"><div><button class="mobile" id="mobileNew">＋</button> <b>MeteAI</b></div><div style="display:flex;align-items:center;gap:10px"><div class="status">● MeteAI hazır · HasanKod</div></div></header>
 <section class="chat" id="chat"><div class="welcome" id="welcome"><h1>Merhaba, ben <span style="color:var(--accent)">MeteAI</span>.</h1><p>Bugün ne üzerinde birlikte çalışalım?</p></div><div class="messages" id="messages"></div></section>
-<div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Resim veya kod dosyası ekle">📎</button><input id="fileInput" type="file" accept="image/*,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button><button class="stop" id="stop" type="button" hidden>■ Durdur</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
+<div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Resim, PDF veya kod dosyası ekle">📎</button><button type="button" id="voiceBtn" title="Sesle yaz">🎙</button><button type="button" id="exportBtn" title="Sohbeti indir">⬇</button><input id="fileInput" type="file" accept="image/*,application/pdf,.pdf,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button><button class="stop" id="stop" type="button" hidden>■ Durdur</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
 
 <script>
 const API='https://meteai-api.meteai.workers.dev/v1/chat/completions';
@@ -80,13 +80,26 @@ function renderAttachments(){
  });
 }
 $('#attachBtn').onclick=()=>$('#fileInput').click();
+async function loadPdfText(file){
+ if(!window.pdfjsLib){
+  await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('PDF okuyucu yüklenemedi.'));document.head.append(script)});
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ }
+ const pdf=await window.pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+ let pages=[];
+ for(let n=1;n<=Math.min(pdf.numPages,30);n++){const page=await pdf.getPage(n);const content=await page.getTextContent();pages.push(content.items.map(x=>x.str).join(' '))}
+ return pages.join('\n').slice(0,18000);
+}
 $('#fileInput').onchange=async()=>{
  const files=[...$('#fileInput').files];$('#fileInput').value='';
  for(const file of files){
-  if(file.size>2*1024*1024){alert(file.name+' 2 MB sınırını aşıyor.');continue}
+  if(file.size>10*1024*1024){alert(file.name+' 10 MB sınırını aşıyor.');continue}
   if(file.type.startsWith('image/')){
    try{const data=await imageToReferenceDataUrl(file);pendingAttachments.push({kind:'image',name:file.name,data})}
    catch(_){alert(file.name+' görseli okunamadı.')}
+  }else if(file.type==='application/pdf'||file.name.toLowerCase().endsWith('.pdf')){
+   try{const content=await loadPdfText(file);if(!content.trim())throw new Error('PDF içinde seçilebilir metin bulunamadı. Taranmış PDF desteği henüz yok.');pendingAttachments.push({kind:'code',name:file.name,content:'[PDF metni, ilk 30 sayfa ve en fazla 18.000 karakter]\n'+content})}
+   catch(err){alert(file.name+': '+(err.message||'PDF okunamadı.'))}
   }else{
    const ext=file.name.split('.').pop().toLowerCase();
    const allowed=['js','jsx','ts','tsx','py','html','css','json','txt','md','java','c','cpp','cs','php','sql','xml','yml','yaml','sh','go','rs','swift','kt'];
@@ -375,6 +388,7 @@ function add(role,content,messageIndex){
  const actions=document.createElement('div');actions.className='msg-actions';
  const addAction=(label,title,onClick,extra='')=>{const btn=document.createElement('button');btn.type='button';btn.className='msg-action '+extra;btn.textContent=label;btn.title=title;btn.onclick=onClick;actions.append(btn);return btn};
  const copy=addAction('⧉ Kopyala','Mesajı kopyala',async()=>{try{const liveText=b.innerText||b.textContent||content;await navigator.clipboard.writeText(liveText.trim());copy.textContent='✓ Kopyalandı';setTimeout(()=>copy.textContent='⧉ Kopyala',1400)}catch(_){copy.textContent='Kopyalanamadı'}});
+ if(role==='assistant')addAction('🔊 Sesli oku','Yanıtı seslendir',()=>{if(!('speechSynthesis' in window)){alert('Bu tarayıcı sesli okumayı desteklemiyor.');return}speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(content||''));utterance.lang='tr-TR';speechSynthesis.speak(utterance)});
  if(role==='user'&&Number.isInteger(messageIndex)){
   addAction('✎ Düzenle','Bu mesajı düzelt ve yeniden gönder',()=>{if(busy)return;const c=current();const original=c&&c.messages[messageIndex];if(!original)return;let clean=String(original.content||'');const marker1=clean.indexOf('\\n\\n[Eklenen dosya:');const marker2=clean.indexOf('\\n\\n[Kullanıcı bir görsel dosyası ekledi:');let cut=marker1<0?clean.length:marker1;if(marker2>=0&&marker2<cut)cut=marker2;$('#prompt').value=clean.slice(0,cut);c.messages=c.messages.slice(0,messageIndex);persist();renderChat();$('#prompt').focus();$('#prompt').setSelectionRange($('#prompt').value.length,$('#prompt').value.length)});
  }
@@ -451,6 +465,21 @@ if(isVisualRequest){
   return;
 }
 const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},signal:activeController?.signal,body:JSON.stringify({messages:[{role:"system",content:SYSTEM_PROMPT},...c.messages.map(m=>({role:m.role,content:m.content}))],temperature:.7,max_completion_tokens:1200})});let data;try{data=await r.json()}catch{throw new Error('Sunucudan geçersiz yanıt geldi.')};if(!r.ok){const base=data.error?.message||data.error||('HTTP '+r.status);const attempts=Array.isArray(data.error?.attempts)?data.error.attempts.map(a=>a.model+' (HTTP '+a.status+', '+(a.statusText||'')+', type='+ (a.contentType||'?') +', length='+(a.contentLength||'?')+', region='+(a.groqRegion||'?')+', request='+ (a.requestId||'?') +'): '+a.detail).join(' | '):'';throw new Error((typeof base==='string'?base:JSON.stringify(base))+(attempts?' — '+attempts:''));}const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Model boş yanıt döndürdü.');waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments()}catch(err){if(stopRequested||err?.name==='AbortError'){waiting.textContent='Yanıt durduruldu.';return}const errorText='İşlem başarısız oldu: '+err.message+'\nGörseli yeniden denemek için aşağıdaki tuşa bas.';waiting.textContent=errorText;const retry=document.createElement('button');retry.type='button';retry.className='msg-action retry';retry.textContent='↻ Tekrar dene';retry.onclick=()=>{if(busy)return;$('#prompt').value='Tekrar dene';$('#form').requestSubmit()};waiting.parentElement.querySelector('.msg-actions')?.append(retry)}finally{clearInterval(thinkingTimer);busy=false;activeController=null;activeWaiting=null;$('#send').disabled=false;$('#stop').hidden=true;$('#stop').disabled=false;$('#prompt').focus()}};
+// Tarayıcı tabanlı sesle yazma; ses kaydı sunucuya gönderilmez.
+$('#voiceBtn').onclick=()=>{
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Recognition){alert('Sesle yazma bu tarayıcıda desteklenmiyor. Chrome veya Edge kullan.');return}
+ const recognition=new Recognition();recognition.lang='tr-TR';recognition.interimResults=false;
+ $('#voiceBtn').textContent='⏺';recognition.onresult=e=>{$('#prompt').value=(($('#prompt').value+' ') + e.results[0][0].transcript).trim();$('#prompt').focus()};
+ recognition.onerror=()=>alert('Ses tanınamadı. Mikrofon iznini kontrol et.');
+ recognition.onend=()=>$('#voiceBtn').textContent='🎙';recognition.start();
+};
+$('#exportBtn').onclick=()=>{
+ const c=current();if(!c){alert('İndirilecek sohbet yok.');return}
+ const content=c.messages.map(m=>(m.role==='user'?'Kullanıcı':'MeteAI')+':\n'+(m.content||'')).join('\n\n---\n\n');
+ const blob=new Blob([content],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');a.href=url;a.download=(c.title||'meteai-sohbet').replace(/[^\\p{L}\\p{N}-]+/gu,'-')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 renderAttachments();
 $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#form').requestSubmit()}});
 load();
