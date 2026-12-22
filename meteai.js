@@ -250,13 +250,25 @@ export default {
         const body = await request.json();
         if (!env.GROQ_API_KEY) return json({ error: "GROQ_API_KEY Worker secret ayarlanmamış." }, 503);
 
-        // İlk model geçici hata veya kota sınırı verirse sıradaki etkin modele geç.
-        const requestedModel = body.model || "openai/gpt-oss-20b";
-        const models = [...new Set([
-          requestedModel,
-          "openai/gpt-oss-120b",
-          "qwen/qwen3.8-27b"
-        ])];
+        // Sohbet geçmişini Groq'un kabul ettiği standart mesaj biçimine dönüştür.
+        const messages = (Array.isArray(body.messages) ? body.messages : [])
+          .filter(message => message && ["system", "user", "assistant"].includes(message.role))
+          .map(message => ({
+            role: message.role,
+            content: typeof message.content === "string"
+              ? message.content
+              : JSON.stringify(message.content ?? "")
+          }))
+          .filter(message => message.content.length > 0);
+
+        if (!messages.length) return json({ error: "Sohbet mesajı boş veya geçersiz." }, 400);
+
+        // Önce Groq'un standart üretim modellerini kullan; gerekirse yedek modele geç.
+        const models = [
+          "llama-3.3-70b-versatile",
+          "llama-3.1-8b-instant",
+          "openai/gpt-oss-120b"
+        ];
         const attempts = [];
         let finalStatus = 502;
 
@@ -269,7 +281,8 @@ export default {
             },
             body: JSON.stringify({
               model,
-              messages: Array.isArray(body.messages) ? body.messages : [],
+              messages,
+              max_completion_tokens: 1200,
               stream: false
             })
           });
