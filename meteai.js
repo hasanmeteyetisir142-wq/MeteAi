@@ -75,6 +75,84 @@ export default {
         message.includes("quota exceeded") || message.includes("daily limit");
     }
 
+    // Cloudflare günlük kotası dolduğunda, yapılandırılmışsa Magic Hour ile önceki görseli düzenle.
+    async function magicHourImageEdit(imageBytes, mimeType, prompt, apiKey) {
+      const extension = mimeType === "image/png" ? "png" :
+        mimeType === "image/webp" ? "webp" : "jpg";
+      const headers = {
+        "Authorization": "Bearer " + apiKey,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      };
+
+      const uploadInit = await fetch("https://api.magichour.ai/v1/files/upload-urls", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ items: [{ type: "image", extension }] }),
+        signal: AbortSignal.timeout(30000)
+      });
+      const uploadData = await uploadInit.json().catch(() => ({}));
+      if (!uploadInit.ok || !uploadData.items?.[0]?.upload_url || !uploadData.items?.[0]?.file_path) {
+        throw new Error(uploadData.message || uploadData.error?.message || "Magic Hour görsel yükleme adresi alınamadı.");
+      }
+
+      const asset = uploadData.items[0];
+      const upload = await fetch(asset.upload_url, {
+        method: "PUT",
+        headers: { "Content-Type": mimeType },
+        body: imageBytes,
+        signal: AbortSignal.timeout(60000)
+      });
+      if (!upload.ok) throw new Error("Magic Hour görseli yükleyemedi (HTTP " + upload.status + ").");
+
+      const create = await fetch("https://api.magichour.ai/v1/ai-image-editor", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          name: "MeteAI image edit",
+          image_count: 1,
+          model: "flux-2-klein",
+          aspect_ratio: "1:1",
+          resolution: "640px",
+          style: { prompt },
+          assets: { image_file_paths: [asset.file_path] }
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+      const job = await create.json().catch(() => ({}));
+      if (!create.ok || !job.id) {
+        if (create.status === 402 || job.code === "insufficient_credits") {
+          throw new Error("Magic Hour ücretsiz kredisi bitmiş. Yeni kredi satın almadan otomatik ücret alınmaz.");
+        }
+        throw new Error(job.message || "Magic Hour düzenleme işi başlatılamadı (HTTP " + create.status + ").");
+      }
+
+      // İş tamamlanana kadar en fazla 3 dakika bekle.
+      for (let attempt = 0; attempt < 36; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        const statusResponse = await fetch("https://api.magichour.ai/v1/image-projects/" + encodeURIComponent(job.id), {
+          headers: { "Authorization": "Bearer " + apiKey, "Accept": "application/json" },
+          signal: AbortSignal.timeout(30000)
+        });
+        const statusData = await statusResponse.json().catch(() => ({}));
+        if (!statusResponse.ok) throw new Error(statusData.message || "Magic Hour iş durumu alınamadı.");
+        if (statusData.status === "complete" && statusData.downloads?.[0]?.url) {
+          const result = await fetch(statusData.downloads[0].url, { signal: AbortSignal.timeout(60000) });
+          if (!result.ok) throw new Error("Magic Hour düzenlenmiş görseli indirmedi.");
+          const type = (result.headers.get("content-type") || "image/jpeg").toLowerCase();
+          if (!type.startsWith("image/")) throw new Error("Magic Hour geçersiz görsel yanıtı döndürdü.");
+          return new Response(await result.arrayBuffer(), {
+            status: 200,
+            headers: { ...cors, "Content-Type": type, "Cache-Control": "no-store", "X-Image-Provider": "Magic-Hour-Fallback" }
+          });
+        }
+        if (statusData.status === "error" || statusData.status === "canceled") {
+          throw new Error(statusData.error?.message || "Magic Hour görsel düzenleme işlemi başarısız oldu.");
+        }
+      }
+      throw new Error("Magic Hour görsel düzenlemesi 3 dakika içinde tamamlanmadı.");
+    }
+
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
@@ -115,7 +193,7 @@ export default {
 
     // Düzenleme: tarayıcıdan gelen önceki resmi referans alır ve aynı görsel üzerinde değişiklik yapar.
     if (url.pathname === "/v1/images/edits") {
-      if (!env.AI) return json({ error: "Cloudflare Workers AI binding (AI) ayarlanmamış." }, 503);
+      if (!env.AI && !env.MAGIC_HOUR_API_KEY) return json({ error: "Görsel düzenleme için Cloudflare AI veya MAGIC_HOUR_API_KEY ayarlanmalı." }, 503);
       try {
         const body = await request.json();
         const prompt = String(body.prompt || "").trim();
@@ -129,6 +207,10 @@ export default {
         if (imageBase64.length > 1_500_000) return json({ error: "Görsel çok büyük. Daha küçük bir görsel dene." }, 413);
         const binary = atob(imageBase64);
         const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+        if (!env.AI) {
+          const fallback = await magicHourImageEdit(new Blob([bytes], { type: mimeType }), mimeType, prompt, env.MAGIC_HOUR_API_KEY);
+          return fallback;
+        }
         const form = new FormData();
         form.append("prompt", prompt);
         form.append("input_image_0", new Blob([bytes], { type: mimeType }), "previous-image.jpg");
@@ -146,7 +228,15 @@ export default {
           return imageResponse(result.image);
         } catch (error) {
           if (isDailyQuotaError(error)) {
-            throw new Error("Cloudflare günlük görsel kotası doldu. Ücretsiz yedek servis mevcut fotoğraf düzenlemeyi desteklemediği için görseli değiştirmedim. Kota yenilendiğinde tekrar dene.");
+            if (env.MAGIC_HOUR_API_KEY) {
+              try {
+                return await magicHourImageEdit(new Blob([bytes], { type: mimeType }), mimeType, prompt, env.MAGIC_HOUR_API_KEY);
+              } catch (fallbackError) {
+                throw new Error("Cloudflare günlük görsel kotası doldu. Magic Hour yedeği de başarısız: " +
+                  (fallbackError?.message || "bilinmeyen hata"));
+              }
+            }
+            throw new Error("Cloudflare günlük görsel kotası doldu. Magic Hour yedeğini etkinleştirmek için Worker'a MAGIC_HOUR_API_KEY secret'ını ekle.");
           }
           throw error;
         }
