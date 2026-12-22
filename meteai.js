@@ -270,8 +270,6 @@ export default {
             body: JSON.stringify({
               model,
               messages: Array.isArray(body.messages) ? body.messages : [],
-              temperature: body.temperature ?? 0.7,
-              max_completion_tokens: body.max_completion_tokens ?? body.max_tokens ?? 1200,
               stream: false
             })
           });
