@@ -249,17 +249,19 @@ export default {
       try {
         const body = await request.json();
         if (!env.GROQ_API_KEY) return json({ error: "GROQ_API_KEY Worker secret ayarlanmamış." }, 503);
-        // Günlük model kotası dolarsa aynı Groq hesabındaki ayrı model kotasına geç.
+
+        // İlk model geçici hata veya kota sınırı verirse sıradaki etkin modele geç.
         const requestedModel = body.model || "openai/gpt-oss-20b";
         const models = [...new Set([
           requestedModel,
           "openai/gpt-oss-120b",
           "qwen/qwen3.8-27b"
         ])];
-        let upstream = null;
-        let lastRateLimit = null;
+        const attempts = [];
+        let finalStatus = 502;
+
         for (const model of models) {
-          upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST",
             headers: {
               "Authorization": "Bearer " + env.GROQ_API_KEY,
@@ -267,29 +269,42 @@ export default {
             },
             body: JSON.stringify({
               model,
-              messages: body.messages || [],
+              messages: Array.isArray(body.messages) ? body.messages : [],
               temperature: body.temperature ?? 0.7,
-              max_completion_tokens: body.max_completion_tokens || 1200
+              max_completion_tokens: body.max_completion_tokens ?? body.max_tokens ?? 1200,
+              stream: false
             })
           });
-          if (upstream.status !== 429) break;
-          lastRateLimit = upstream;
-        }
-        if (upstream?.status === 429) {
-          const errorText = await upstream.text();
-          return new Response(errorText || JSON.stringify({ error: "Groq modellerinin günlük istek sınırı doldu." }), {
-            status: 429,
-            headers: {
-              ...cors,
-              "Content-Type": "application/json; charset=utf-8",
-              ...(upstream.headers.get("retry-after") ? { "Retry-After": upstream.headers.get("retry-after") } : {})
-            }
+
+          const responseText = await upstream.text();
+          if (upstream.ok) {
+            return new Response(responseText, {
+              status: upstream.status,
+              headers: {
+                ...cors,
+                "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8"
+              }
+            });
+          }
+
+          finalStatus = upstream.status;
+          attempts.push({
+            model,
+            status: upstream.status,
+            requestId: upstream.headers.get("x-request-id") || "yok",
+            detail: responseText.slice(0, 1200) || "Groq hata açıklaması göndermedi."
           });
+
+          // Sadece model/parametre/kota kaynaklı hatalarda yedek modeli dene.
+          if (![400, 404, 429].includes(upstream.status)) break;
         }
-        return new Response(upstream.body, {
-          status: upstream.status,
-          headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }
-        });
+
+        return json({
+          error: {
+            message: "Groq modellerinin tamamı başarısız oldu.",
+            attempts
+          }
+        }, finalStatus);
       } catch (error) {
         return json({ error: error?.message || "Sohbet isteği başarısız." }, 502);
       }
