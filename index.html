@@ -217,7 +217,7 @@ async function generateImage(prompt, bubble, chat, forcedAction=null){
     const prep=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},signal:activeController?.signal,body:JSON.stringify({
       messages:[{role:'system',content:director},{role:'user',content:prompt}],temperature:0.2,max_completion_tokens:350
     })});
-    if(prep.ok){const pd=await prep.json();const translated=pd.choices?.[0]?.message?.content?.trim();if(translated){if(/^CLARIFY\s*:/i.test(translated)){const question=translated.replace(/^CLARIFY\s*:\s*/i,'').trim();if(question){bubble.textContent=question;chat.messages.push({role:'assistant',content:question});chat.lastImageTask=null;persist();return;}}else imagePrompt=translated;}}
+    if(prep.ok){const pd=await prep.json();const translated=pd.choices?.[0]?.message?.content?.trim();if(translated){if(/^CLARIFY\\s*:/i.test(translated)){const question=translated.replace(/^CLARIFY\\s*:\\s*/i,'').trim();if(question){bubble.textContent=question;chat.messages.push({role:'assistant',content:question});chat.lastImageTask=null;persist();return;}}else imagePrompt=translated;}}
   }catch(_){}
   if(action==='create' && lockedSubject){
     const humanWords=/(?:^|[^\p{L}])(insan|insanı|insanın|kişi|kişiyi|adam|adamı|adamın|kadın|kadını|kız|kızı|kızın|kızlar|erkek|erkeği|erkeğin|oğlan|oğlanı|çocuk|çocuğu|bebek)(?=$|[^\p{L}])/iu;
@@ -393,7 +393,7 @@ function add(role,content,messageIndex){
  const a=document.createElement('div');a.className='avatar';a.textContent=role==='user'?'S':'M';
  const wrap=document.createElement('div');wrap.style.cssText='min-width:0;max-width:min(100%,720px)'
  const b=document.createElement('div');b.className='bubble';
- if(role==='assistant')renderAssistantText(b,content);else{const raw=String(content||'');const names=[...raw.matchAll(/\\[(?:Eklenen dosya|Kullanıcı bir görsel dosyası ekledi): ([^\\]]+)\\]/g)].map(x=>x[1]);const clean=raw.replace(/\\n?\\n?\\[(?:Eklenen dosya|Kullanıcı bir görsel dosyası ekledi): [^\\]]+\\](?:\\n[\s\\S]*?(?=\\n\\n\\[|$))?/g,'').trim();if(names.length){const files=document.createElement('div');files.style.cssText='font-size:12px;color:#aebfe3;margin-bottom:7px;padding-bottom:6px;border-bottom:1px solid #30415e';files.textContent='📎 '+names.join(', ');b.append(files)}const question=document.createElement('div');question.textContent=clean;b.append(question)}wrap.append(b);
+ if(role==='assistant')renderAssistantText(b,content);else{const raw=String(content||'');const names=[...raw.matchAll(/\\[(?:Eklenen dosya|Kullanıcı bir görsel dosyası ekledi): ([^\\]]+)\\]/g)].map(x=>x[1]);const clean=raw.replace(/\\n?\\n?\\[(?:Eklenen dosya|Kullanıcı bir görsel dosyası ekledi): [^\\]]+\\](?:\\n[\\s\\S]*?(?=\\n\\n\\[|$))?/g,'').trim();if(names.length){const files=document.createElement('div');files.style.cssText='font-size:12px;color:#aebfe3;margin-bottom:7px;padding-bottom:6px;border-bottom:1px solid #30415e';files.textContent='📎 '+names.join(', ');b.append(files)}const question=document.createElement('div');question.textContent=clean;b.append(question)}wrap.append(b);
  const actions=document.createElement('div');actions.className='msg-actions';
  const addAction=(label,title,onClick,extra='')=>{const btn=document.createElement('button');btn.type='button';btn.className='msg-action '+extra;btn.textContent=label;btn.title=title;btn.onclick=onClick;actions.append(btn);return btn};
  const copy=addAction('⧉ Kopyala','Mesajı kopyala',async()=>{try{const liveText=b.innerText||b.textContent||content;await navigator.clipboard.writeText(liveText.trim());copy.textContent='✓ Kopyalandı';setTimeout(()=>copy.textContent='⧉ Kopyala',1400)}catch(_){copy.textContent='Kopyalanamadı'}});
@@ -476,7 +476,7 @@ const followupImageEdit=explicitEditIntent || (hasPreviousImage && (
 const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(correctedIntentText));
 if(isVisualRequest){
   const explicitSexualImageRequest=/(?:\bam\b|vajina|penis|genital|cinsel organ|pornograf|porno|çıplaklık|çıplak\s+(?:kadın|erkek|insan)|nude|naked|explicit sex)/iu.test(correctedIntentText)
-    && /(?:resim|resmi|resmini|görsel|fotoğraf|çiz|oluştur|üret|yap|göster|tasarla|at)/iu.test(correctedIntentText);
+    && /(?:resim|görsel|fotoğraf|çiz|oluştur|üret|yap|göster|tasarla)/iu.test(correctedIntentText);
   if(explicitSexualImageRequest){
     const safeReply='Bu tür açık cinsel içerikli görselleri oluşturamam. Başka bir görsel fikri istersen yardımcı olabilirim.';
     waiting.textContent=safeReply;c.messages.push({role:'assistant',content:safeReply});persist();return;
