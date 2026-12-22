@@ -147,20 +147,13 @@ async function detectImageIntent(text){
   if(/(?:^|\s)\d+\s*[x×*+]\s*\d+\s*=\s*[-+]?\d+/.test(normalized) && asksToDepict) return true;
   if(/\b(anlat|açıkla|öğret|hesapla|çöz|nedir|nasıl|neden|kaç|kim|nerede|ne zaman)\b/i.test(normalized) && !asksToDepict) return false;
   try{
-    if(/^\\s*(?:\\/ara|ara:)\\s*/i.test(text)){
- const query=text.replace(/^\\s*(?:\\/ara|ara:)\\s*/i,'').trim();
- if(!query)throw new Error('Arama için /ara yapay zekâ haberleri gibi bir ifade yaz.');
- const searchResponse=await fetch('https://meteai-api.meteai.workers.dev/v1/search',{method:'POST',headers:{'Content-Type':'application/json'},signal:activeController?.signal,body:JSON.stringify({query})});
- const searchData=await searchResponse.json().catch(()=>({}));
- if(!searchResponse.ok)throw new Error(searchData.error||'İnternet araması başarısız.');
- const resultText=searchData.results?.length?searchData.results.map((item,i)=>(i+1)+'. '+item.title+'\\n'+item.text+(item.url?'\\nKaynak: '+item.url:'')).join('\\n\\n'):(searchData.note||'Sonuç bulunamadı.');
- const answer='İnternet araması: '+query+'\\n\\n'+resultText+'\\n\\nNot: Bu, anlık özet aramasıdır; kapsamlı web taraması değildir. Önemli bilgileri kaynak bağlantılarından doğrula.';
- waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments();return;
-}
-const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},signal:activeController?.signal,body:JSON.stringify({
+const classifierController=new AbortController();
+    const classifierTimeout=setTimeout(()=>classifierController.abort(),6000);
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},signal:classifierController.signal,body:JSON.stringify({
       messages:[{role:'system',content:'Return exactly {"image_request":true} or {"image_request":false}. TRUE only for explicit image creation or editing requests. FALSE for text-only explanations and questions.'},{role:'user',content:normalized}],
       temperature:0,max_completion_tokens:60
     })});
+    clearTimeout(classifierTimeout);
     if(!r.ok)return false;
     const d=await r.json(),raw=String(d.choices?.[0]?.message?.content||'').trim();
     try{return JSON.parse(raw).image_request===true;}catch(_){return /"image_request"\s*:\s*true/i.test(raw)&&!/"image_request"\s*:\s*false/i.test(raw);}
@@ -416,6 +409,17 @@ if(imageAttachment)setPreviousImage(c.id,imageAttachment.data);
 const codeContext=pendingAttachments.filter(a=>a.kind==='code').map(a=>'[Eklenen dosya: '+a.name+']\n'+a.content).join('\n\n');
 const imageContext=imageAttachment?'[Kullanıcı bir görsel dosyası ekledi: '+imageAttachment.name+']':'';
 const fullUserText=[text,codeContext,imageContext].filter(Boolean).join('\n\n');
+if(/^\s*(?:\/ara|ara:)\s*/i.test(text)){
+ const query=text.replace(/^\s*(?:\/ara|ara:)\s*/i,'').trim();
+ if(!query)throw new Error('Arama için /ara yapay zekâ haberleri gibi bir ifade yaz.');
+ const searchResponse=await fetch('https://meteai-api.meteai.workers.dev/v1/search',{method:'POST',headers:{'Content-Type':'application/json'},signal:activeController?.signal,body:JSON.stringify({query})});
+ const searchData=await searchResponse.json().catch(()=>({}));
+ if(!searchResponse.ok)throw new Error(searchData.error||'İnternet araması başarısız.');
+ const resultText=searchData.results?.length?searchData.results.map((item,i)=>(i+1)+'. '+item.title+'\n'+item.text+(item.url?'\nKaynak: '+item.url:'')).join('\n\n'):(searchData.note||'Sonuç bulunamadı.');
+ const answer='İnternet araması: '+query+'\n\n'+resultText+'\n\nNot: Bu, anlık özet aramasıdır; kapsamlı web taraması değildir. Önemli bilgileri kaynak bağlantılarından doğrula.';
+ waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments();return;
+}
+
 c.messages[c.messages.length-1].content=fullUserText;
 const correctedIntentText=correctTurkishIntentTypos(text);
 const lowerText=correctedIntentText.toLocaleLowerCase('tr-TR');
