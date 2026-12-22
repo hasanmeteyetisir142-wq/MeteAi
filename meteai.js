@@ -287,7 +287,15 @@ export default {
             role: message.role,
             content: typeof message.content === "string"
               ? message.content
-              : JSON.stringify(message.content ?? "")
+              : Array.isArray(message.content)
+                ? message.content.filter(part =>
+                    part && (
+                      (part.type === "text" && typeof part.text === "string") ||
+                      (part.type === "image_url" && typeof part.image_url?.url === "string" &&
+                        /^data:image\\/(?:jpeg|png|webp);base64,/i.test(part.image_url.url))
+                    )
+                  ).slice(0, 7)
+                : JSON.stringify(message.content ?? "")
           }))
           .filter(message => message.content.length > 0);
 
@@ -304,16 +312,25 @@ export default {
         if (!messages.length) return json({ error: "Kullanıcı mesajı boş veya geçersiz." }, 400);
         if (systemText) {
           const firstUser = messages.find(message => message.role === "user");
-          if (firstUser) firstUser.content = "Talimatlar:\n" + systemText + "\n\nKullanıcı mesajı:\n" + firstUser.content;
-          else messages.unshift({ role: "user", content: "Talimatlar:\n" + systemText });
+          if (firstUser) {
+            const instruction = "Talimatlar:\\n" + systemText + "\\n\\nKullanıcı mesajı:";
+            if (Array.isArray(firstUser.content)) {
+              firstUser.content = [{ type: "text", text: instruction }, ...firstUser.content];
+            } else {
+              firstUser.content = instruction + "\\n" + firstUser.content;
+            }
+          } else messages.unshift({ role: "user", content: "Talimatlar:\\n" + systemText });
         }
 
         // 2026'da aktif Groq reasoning modelleri; eski Llama modelleri kullanımdan kaldırıldı.
-        const models = [
-          "openai/gpt-oss-20b",
-          "qwen/qwen3.8-27b",
-          "openai/gpt-oss-120b"
-        ];
+        const containsImage = messages.some(message =>
+          Array.isArray(message.content) && message.content.some(part => part?.type === "image_url")
+        );
+        // Görsel içeren istekler yalnızca Groq'un belgelenmiş görsel modeline gönderilir.
+        // Metin modellerine sessizce düşmek, görseli incelemiş gibi yanlış yanıt üretir.
+        const models = containsImage
+          ? ["qwen/qwen3.8-27b"]
+          : ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"];
         const attempts = [];
         let finalStatus = 502;
 
