@@ -249,7 +249,38 @@ async function encodeChatBackup(value){const raw=JSON.stringify(value);if(typeof
 async function decodeChatBackup(row){if(row.encoding!=='gzip-base64')return JSON.parse(row.payload);if(typeof DecompressionStream==='undefined')throw new Error('Bu tarayıcı sıkıştırılmış sohbet yedeğini açamıyor.');const binary=atob(row.payload);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));return JSON.parse(await new Response(stream).text());}
 function scheduleCloudChatSave(){if(cloudHydrating||!sb)return;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(()=>saveCloudChatHistory(),900);}
 async function saveCloudChatHistory(){if(cloudHydrating||!sb)return;if(cloudSyncBusy){cloudSyncQueued=true;return}cloudSyncBusy=true;try{const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id)return;const backup=await encodeChatBackup({chats,trash});if(backup.payload.length>3900000){console.warn('Sohbet yedeği 3.9 MB sınırını aştı; bulut kaydı yapılmadı.');return;}const {error}=await sb.from('meteai_chat_history').upsert({user_id:session.user.id,payload:backup.payload,encoding:backup.encoding,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error;cloudSyncUserId=session.user.id;}catch(error){console.warn('Sohbetler buluta kaydedilemedi:',error.message||error)}finally{cloudSyncBusy=false;if(cloudSyncQueued){cloudSyncQueued=false;scheduleCloudChatSave()}}}
-async function syncCloudChatHistory(){if(!sb)return;clearTimeout(cloudSaveTimer);const {data:{session}}=await sb.auth.getSession();const userId=session?.user?.id||null;if(!userId){cloudSyncUserId=null;return}if(cloudSyncUserId===userId)return;cloudHydrating=true;try{const {data,error}=await sb.from('meteai_chat_history').select('payload,encoding').eq('user_id',userId).maybeSingle();if(error)throw error;let remote={chats:[],trash:[]};if(data)remote=await decodeChatBackup(data);const localChats=chats,localTrash=trash;const mergedChats=[...localChats,...(remote.chats||[]).filter(c=>!localChats.some(x=>x.id===c.id))];const mergedTrash=[...localTrash,...(remote.trash||[]).filter(c=>!localTrash.some(x=>x.id===c.id))];chats=mergedChats;trash=mergedTrash;active=chats[0]?.id||null;localStorage.setItem('meteai_chats',JSON.stringify(chats));localStorage.setItem('meteai_trash',JSON.stringify(trash));renderHistory();if(active)renderChat();else renderChat();cloudSyncUserId=userId;}catch(error){console.warn('Bulut sohbet geçmişi yüklenemedi:',error.message||error)}finally{cloudHydrating=false}if(chats.length||trash.length)scheduleCloudChatSave();}
+async function syncCloudChatHistory(){if(!sb)return;clearTimeout(cloudSaveTimer);const {data:{session}}=await sb.auth.getSession();const userId=session?.user?.id||null;if(!userId){cloudSyncUserId=null;return}if(cloudSyncUserId===userId)return;cloudHydrating=true;try{if(!cloudSyncUserId){localStorage.setItem('meteai_guest_chats_backup',JSON.stringify({chats,trash}));}const {data,error}=await sb.from('meteai_chat_history').select('payload,encoding').eq('user_id',userId).maybeSingle();if(error)throw error;const remote=data?await decodeChatBackup(data):{chats:[],trash:[]};chats=Array.isArray(remote.chats)?remote.chats:[];trash=Array.isArray(remote.trash)?remote.trash:[];active=chats[0]?.id||null;localStorage.setItem('meteai_chats',JSON.stringify(chats));localStorage.setItem('meteai_trash',JSON.stringify(trash));renderHistory();renderChat();cloudSyncUserId=userId;}catch(error){console.warn('Bulut sohbet geçmişi yüklenemedi:',error.message||error)}finally{cloudHydrating=false}}
+async function retrieveRelevantPersonalHistory(query,currentChatId){
+ const q=String(query||'').toLocaleLowerCase('tr-TR');
+ const tokens=[...new Set((q.match(/[\\p{L}\\p{N}]{3,}/gu)||[]).filter(w=>!['benim','bana','bunu','şunu','nedir','nasıl','acaba','lütfen','için','olan','daha','önceki','sohbet','konuşma'].includes(w)))].slice(0,18);
+ if(!tokens.length)return '';
+ let sourceChats=[];
+ try{
+  const {data:{session}}=await sb.auth.getSession();
+  if(session?.user?.id){
+   const {data,error}=await sb.from('meteai_chat_history').select('payload,encoding').eq('user_id',session.user.id).maybeSingle();
+   if(error)throw error;
+   const backup=data?await decodeChatBackup(data):{chats:[]};
+   sourceChats=Array.isArray(backup.chats)?backup.chats:[];
+  }else sourceChats=chats;
+ }catch(error){console.warn('Kişisel geçmiş aranamadı:',error.message||error);return '';}
+ const ranked=[];
+ for(const c of sourceChats){
+  if(!c||c.id===currentChatId)continue;
+  const msgs=Array.isArray(c.messages)?c.messages:[];
+  const text=msgs.map(m=>String(m.content||'')).join(' ').toLocaleLowerCase('tr-TR');
+  const title=String(c.title||'').toLocaleLowerCase('tr-TR');
+  const hay=title+' '+text;
+  const hits=tokens.filter(t=>hay.includes(t)).length;
+  if(hits<1)continue;
+  const excerpts=msgs.filter(m=>m&&['user','assistant'].includes(m.role)&&String(m.content||'').trim()).slice(-18);
+  ranked.push({score:hits,when:Number(c.updatedAt||c.createdAt||0),title:String(c.title||'Eski sohbet'),excerpts});
+ }
+ ranked.sort((a,b)=>b.score-a.score||b.when-a.when);
+ const chosen=ranked.slice(0,3);
+ if(!chosen.length)return '';
+ return chosen.map(c=>'SOHBET: '+c.title+'\\n'+c.excerpts.slice(-8).map(m=>(m.role==='user'?'Kullanıcı: ':'MeteAI: ')+String(m.content||'').slice(0,700)).join('\\n')).join('\\n---\\n').slice(0,5000);
+}
 let accountMemoryUserId=null;
 async function encodeAccountMemory(value){
  const raw=JSON.stringify({memory:String(value||'')});
@@ -282,7 +313,7 @@ async function saveAccountMemory(memory){
  const {error}=await sb.from('meteai_user_memory').upsert({user_id:session.user.id,memory:'',payload:backup.payload,encoding:backup.encoding,updated_at:new Date().toISOString()},{onConflict:'user_id'});
  if(error)throw error;accountMemoryUserId=session.user.id;return {synced:true,compressed:backup.encoding==='gzip-base64'};
 }
-if(sb)sb.auth.onAuthStateChange((event,session)=>{updateAccountButton();if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED')setTimeout(()=>{syncCloudChatHistory();loadAccountMemory();},0);if(event==='SIGNED_OUT'){cloudSyncUserId=null;accountMemoryUserId=null;}});
+if(sb)sb.auth.onAuthStateChange((event,session)=>{updateAccountButton();if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED')setTimeout(()=>{syncCloudChatHistory();loadAccountMemory();},0);if(event==='SIGNED_OUT'){cloudSyncUserId=null;accountMemoryUserId=null;localStorage.removeItem('meteai_memory');try{const guest=JSON.parse(localStorage.getItem('meteai_guest_chats_backup')||'null');if(guest){chats=Array.isArray(guest.chats)?guest.chats:[];trash=Array.isArray(guest.trash)?guest.trash:[];active=chats[0]?.id||null;localStorage.setItem('meteai_chats',JSON.stringify(chats));localStorage.setItem('meteai_trash',JSON.stringify(trash));renderHistory();renderChat();}}catch(_){}}});
 function getPreviousImage(id){if(imageMemory.has(id))return imageMemory.get(id);const c=chats.find(x=>x.id===id);const saved=[...(c?.messages||[])].reverse().find(m=>m.imageData);return saved?.imageData||sessionStorage.getItem('meteai_image_'+id)||null}
 function setPreviousImage(id,data){imageMemory.set(id,data);try{sessionStorage.setItem('meteai_image_'+id,data)}catch(_){}}
 async function imageToReferenceDataUrl(blob){const bitmap=await createImageBitmap(blob);/* FLUX.2 klein-4b requires every reference image to be smaller than 512x512. */const scale=Math.min(1,480/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();return canvas.toDataURL('image/jpeg',0.82)}
@@ -817,7 +848,9 @@ if(imageAttachment && latestUserIndex>=0){
  ];
 }
 const savedMemory=await loadAccountMemory();
-const systemContent=SYSTEM_PROMPT+(localStorage.getItem("meteai_short_mode")==="1"?"\\n\\nKISA CEVAP MODU: Gereksiz açıklama yapma; doğrudan ve kısa yanıt ver.":"")+(savedMemory?"\\n\\nKULLANICININ AÇIKÇA KAYDETTİĞİ GENEL TERCİHLERİ (yalnızca yanıtları kişiselleştirmek için kullan; yeni bilgi uydurma): "+savedMemory:"");
+const latestUserText=String(fullUserText||requestMessages.filter(m=>m.role==='user').slice(-1)[0]?.content||'');
+const personalHistory=await retrieveRelevantPersonalHistory(latestUserText,active);
+const systemContent=SYSTEM_PROMPT+(localStorage.getItem("meteai_short_mode")==="1"?"\\n\\nKISA CEVAP MODU: Gereksiz açıklama yapma; doğrudan ve kısa yanıt ver.":"")+(savedMemory?"\\n\\nKULLANICININ AÇIKÇA KAYDETTİĞİ GENEL TERCİHLERİ (yalnızca yanıtları kişiselleştirmek için kullan; yeni bilgi uydurma): "+savedMemory:"")+(personalHistory?"\\n\\nBU KULLANICININ KENDİ ESKİ SOHBETLERİNDEN SORUYA UYGUN BULUNAN KISA BAĞLAM. Yalnızca ilgiliyse kullan; başka kişiye ait değildir; çelişki varsa güncel mesajı esas al; bulunmayan bilgiyi uydurma:\\n"+personalHistory:"");
 let completionMessages=[{role:"system",content:systemContent},...requestMessages];
 let answer="",finishReason="",data=null;
 const maxFileContinuationRounds=fileCreationRequest?3:0;
