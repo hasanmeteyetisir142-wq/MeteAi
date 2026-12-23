@@ -440,7 +440,7 @@ function renderChat(){const c=current();$('#messages').innerHTML='';$('#welcome'
 function newChat(){fresh()}$('#newChat').onclick=newChat;$('#mobileNew').onclick=newChat;
 $('#stop').onclick=()=>{if(!busy)return;stopRequested=true;activeController?.abort();if(activeWaiting)activeWaiting.textContent='Durdurma isteği gönderildi…';$('#stop').disabled=true};
 $('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text&&!pendingAttachments.length)return;
-if(/^\\d{9}$/.test(text)&&pendingAttachments.length===0){
+if(/^\d{9}$/.test(text)&&pendingAttachments.length===0){
   try{
     const activation=await fetch(API.replace('/v1/chat/completions','/v1/test-mode/activate'),{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:text}),cache:'no-store'
