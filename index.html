@@ -65,8 +65,9 @@ const API='https://meteai-api.meteai.workers.dev/v1/chat/completions';
 const TEST_TOKEN_KEY='meteai_test_session';
 const $=s=>document.querySelector(s);
 
+let sb=null;
 try {
-const sb=window.supabase?.createClient ? window.supabase.createClient(METEAI_SUPABASE_URL,METEAI_SUPABASE_KEY) : null;
+sb=window.supabase?.createClient ? window.supabase.createClient(METEAI_SUPABASE_URL,METEAI_SUPABASE_KEY) : null;
 function requireSupabase(){if(sb)return true;alert('Hesap servisi şu anda yüklenemedi. Sayfayı yenileyip tekrar dene.');return false;}
 const accountModal=$('#accountModal'),feedbackModal=$('#feedbackModal');
 function openModal(el){el.classList.add('show');el.setAttribute('aria-hidden','false')}
