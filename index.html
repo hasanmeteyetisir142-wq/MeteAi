@@ -597,7 +597,7 @@ if(isVisualRequest){
 const requestMessages=c.messages.map(m=>({role:m.role,content:m.content}));
 if(fileCreationRequest){
  const last=requestMessages.map(m=>m.role).lastIndexOf('user');
- if(last>=0)requestMessages[last].content+='\n\nDOSYA/WEB SİTESİ OLUŞTURMA GÖREVİ: Kullanıcı çalışan bir site, uygulama, oyun veya dosya oluşturulmasını istedi. Görsel üretme ve yalnızca nasıl yapılacağını anlatma. İstenen ürünü gerçekten oluştur: eksiksiz, doğrudan çalıştırılabilir kodu TEK bir uygun kod bloğunda ver. Web sitesi/oyun/hesap makinesi gibi tarayıcıda çalışacak işler için tüm HTML, CSS ve JavaScript tek bir HTML dosyasında birleştir; kod bloğu mutlaka \\`\\`\\`html ile başlasın. Önce açıklama yazma; doğrudan tamamlanmış ürünü üret. Kullanıcının tarif ettiği özellikleri uygula.';
+ if(last>=0)requestMessages[last].content+='\n\nDOSYA/WEB SİTESİ OLUŞTURMA GÖREVİ: Kullanıcı çalışan bir site, uygulama, oyun veya dosya oluşturulmasını istedi. Görsel üretme ve yalnızca nasıl yapılacağını anlatma. İstenen ürünü gerçekten oluştur: eksiksiz, doğrudan çalıştırılabilir kodu TEK bir uygun kod bloğunda ver. Web sitesi/oyun/hesap makinesi gibi tarayıcıda çalışacak işler için tüm HTML, CSS ve JavaScript tek bir HTML dosyasında birleştir; kod bloğunun dil etiketi mutlaka html olsun. Önce açıklama yazma; doğrudan tamamlanmış ürünü üret. Kullanıcının tarif ettiği özellikleri uygula.';
 }
 
 const latestUserIndex=requestMessages.map(m=>m.role).lastIndexOf('user');
