@@ -13,7 +13,7 @@
 <aside class="side"><div class="brand">Mete<span>AI</span></div><button class="new" id="newChat">＋ Yeni sohbet</button><div class="hint">SOHBETLER</div><div class="history" id="history"></div><button type="button" id="trashToggle">🗑 Çöp kutusu</button><div class="history" id="trashPanel" hidden></div><div class="sidebottom"><div class="hint">MeteAI • HasanKod tarafından geliştirildi</div><div class="hint" style="margin-top:10px">🔒 API anahtarları sunucuda korunur</div></div></aside>
 <main class="main"><header class="top"><div><button class="mobile" id="mobileNew">＋</button> <b>MeteAI</b></div><div style="display:flex;align-items:center;gap:10px"><div class="status">● MeteAI hazır · HasanKod</div></div></header>
 <section class="chat" id="chat"><div class="welcome" id="welcome"><h1>Merhaba, ben <span style="color:var(--accent)">MeteAI</span>.</h1><p>Bugün ne üzerinde birlikte çalışalım?</p></div><div class="messages" id="messages"></div></section>
-<div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Ekler ve araçlar">📎</button><div class="attach-menu" id="attachMenu" hidden><button type="button" id="filePickBtn">📎 Dosya veya görsel ekle</button><button type="button" id="voiceBtn">🎙 Sesle yaz</button><button type="button" id="shortBtn">Kısa yanıt modu</button><button type="button" id="memoryBtn">🧠 Tercihlerim</button><button type="button" id="exportBtn">⬇ Sohbeti TXT indir</button></div><input id="fileInput" type="file" accept="image/*,application/pdf,.pdf,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button><button class="stop" id="stop" type="button" hidden>■ Durdur</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
+<div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Ekler ve araçlar">📎</button><div class="attach-menu" id="attachMenu" hidden><button type="button" id="filePickBtn">📎 Dosya veya görsel ekle</button><button type="button" id="voiceBtn">🎙 Sesle yaz</button><button type="button" id="liveVoiceBtn">🔴 Sesli sohbeti başlat</button><button type="button" id="shortBtn">Kısa yanıt modu</button><button type="button" id="memoryBtn">🧠 Tercihlerim</button><button type="button" id="exportBtn">⬇ Sohbeti TXT indir</button></div><input id="fileInput" type="file" accept="image/*,application/pdf,.pdf,.docx,.xlsx,.xls,.pptx,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button><button class="stop" id="stop" type="button" hidden>■ Durdur</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
 
 <script>
 const API='https://meteai-api.meteai.workers.dev/v1/chat/completions';
@@ -95,6 +95,10 @@ function renderAttachments(){
 $('#attachBtn').onclick=()=>{const menu=$('#attachMenu');menu.hidden=!menu.hidden};
 $('#filePickBtn').onclick=()=>{$('#attachMenu').hidden=true;$('#fileInput').click()};
 document.addEventListener('click',e=>{if(!e.target.closest('#attachBtn')&&!e.target.closest('#attachMenu'))$('#attachMenu').hidden=true});
+async function loadExternalScript(src,test){if(test())return;await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=()=>reject(new Error('Belge okuyucu yüklenemedi.'));document.head.append(script)});if(!test())throw new Error('Belge okuyucu başlatılamadı.')}
+async function loadDocxText(file){await loadExternalScript('https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js',()=>!!window.mammoth);const result=await window.mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});return String(result.value||'').slice(0,40000)}
+async function loadExcelText(file){await loadExternalScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',()=>!!window.XLSX);const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});return wb.SheetNames.slice(0,20).map(name=>'SAYFA: '+name+'\\n'+XLSX.utils.sheet_to_csv(wb.Sheets[name])).join('\\n\\n').slice(0,40000)}
+async function loadPptxText(file){await loadExternalScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',()=>!!window.JSZip);const zip=await JSZip.loadAsync(await file.arrayBuffer());const names=Object.keys(zip.files).filter(n=>/^ppt\\/slides\\/slide\\d+\\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\\d+)/)[1])-Number(b.match(/slide(\\d+)/)[1])).slice(0,80);const slides=[];for(let i=0;i<names.length;i++){const xml=await zip.files[names[i]].async('text');const doc=new DOMParser().parseFromString(xml,'application/xml');const words=[...doc.getElementsByTagNameNS('*','t')].map(n=>n.textContent||'').filter(Boolean);slides.push('SLAYT '+(i+1)+': '+words.join(' '));}return slides.join('\\n\\n').slice(0,40000)}
 async function loadPdfText(file){
  if(!window.pdfjsLib){
   await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('PDF okuyucu yüklenemedi.'));document.head.append(script)});
@@ -117,10 +121,13 @@ $('#fileInput').onchange=async()=>{
    catch(err){alert(file.name+': '+(err.message||'PDF okunamadı.'))}
   }else{
    const ext=file.name.split('.').pop().toLowerCase();
-   const allowed=['js','jsx','ts','tsx','py','html','css','json','txt','md','java','c','cpp','cs','php','sql','xml','yml','yaml','sh','go','rs','swift','kt'];
-   if(!allowed.includes(ext)){alert(file.name+' desteklenen bir kod/metin dosyası değil.');continue}
-   try{pendingAttachments.push({kind:'code',name:file.name,content:await file.text()})}
-   catch(_){alert(file.name+' dosyası okunamadı.')}
+   if(['docx','xlsx','xls','pptx'].includes(ext)){
+    try{const content=ext==='docx'?await loadDocxText(file):((ext==='xlsx'||ext==='xls')?await loadExcelText(file):await loadPptxText(file));if(!content.trim())throw new Error('Dosyada okunabilir metin bulunamadı.');pendingAttachments.push({kind:'code',name:file.name,content:'[Belge içeriği çıkarıldı; en fazla 40.000 karakter]\\n'+content})}catch(err){alert(file.name+': '+(err.message||'Belge okunamadı.'))}
+   }else{
+    const allowed=['js','jsx','ts','tsx','py','html','css','json','txt','md','java','c','cpp','cs','php','sql','xml','yml','yaml','sh','go','rs','swift','kt','log','csv'];
+    if(!allowed.includes(ext)){alert(file.name+' desteklenmeyen dosya türü.');continue}
+    try{pendingAttachments.push({kind:'code',name:file.name,content:await file.text()})}catch(_){alert(file.name+' dosyası okunamadı.')}
+   }
   }
  }
  renderAttachments();
@@ -474,7 +481,7 @@ if(/^\s*(?:\/ara|ara:)\s*/i.test(text)){
  if(!searchResponse.ok)throw new Error(searchData.error||'İnternet araması başarısız.');
  const resultText=searchData.results?.length?searchData.results.map((item,i)=>(i+1)+'. '+item.title+'\n'+item.text+(item.url?'\nKaynak: '+item.url:'')).join('\n\n'):(searchData.note||'Sonuç bulunamadı.');
  const answer='İnternet araması: '+query+'\n\n'+resultText+'\n\nNot: Bu, anlık özet aramasıdır; kapsamlı web taraması değildir. Önemli bilgileri kaynak bağlantılarından doğrula.';
- waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();pendingAttachments=[];renderAttachments();return;
+ waiting.textContent=answer;c.messages.push({role:'assistant',content:answer});persist();if(localStorage.getItem('meteai_voice_reply')==='1')speakMeteAI(answer);pendingAttachments=[];renderAttachments();return;
 }
 
 c.messages[c.messages.length-1].content=fullUserText;
@@ -580,7 +587,9 @@ $('#memoryBtn').onclick=()=>{
  if(value.length>1200){alert('Not en fazla 1200 karakter olabilir.');return}
  localStorage.setItem('meteai_memory',value.trim());alert('Cihazındaki tercih notu güncellendi.');
 };
-// Tarayıcı tabanlı sesle yazma; ses kaydı sunucuya gönderilmez.
+// Tarayıcı tabanlı sesle yazma ve sesli sohbet. Ses kaydı saklanmaz.
+let liveVoiceActive=false,liveRecognition=null;
+function speakMeteAI(text){if(!('speechSynthesis' in window))return;const utterance=new SpeechSynthesisUtterance(String(text||''));utterance.lang='tr-TR';speechSynthesis.cancel();speechSynthesis.speak(utterance)}
 $('#voiceBtn').onclick=()=>{
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Recognition){alert('Sesle yazma bu tarayıcıda desteklenmiyor. Chrome veya Edge kullan.');return}
@@ -588,6 +597,16 @@ $('#voiceBtn').onclick=()=>{
  $('#voiceBtn').textContent='⏺';recognition.onresult=e=>{$('#prompt').value=(($('#prompt').value+' ') + e.results[0][0].transcript).trim();$('#prompt').focus()};
  recognition.onerror=()=>alert('Ses tanınamadı. Mikrofon iznini kontrol et.');
  recognition.onend=()=>$('#voiceBtn').textContent='🎙';recognition.start();
+};
+$('#liveVoiceBtn').onclick=()=>{
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Recognition){alert('Sesli sohbet bu tarayıcıda desteklenmiyor. Chrome veya Edge kullan.');return}
+ if(liveVoiceActive){liveVoiceActive=false;try{liveRecognition?.stop()}catch(_){}$('#liveVoiceBtn').textContent='🔴 Sesli sohbeti başlat';return}
+ liveRecognition=new Recognition();liveRecognition.lang='tr-TR';liveRecognition.interimResults=false;liveRecognition.continuous=false;liveVoiceActive=true;$('#liveVoiceBtn').textContent='⏹ Sesli sohbeti durdur';
+ liveRecognition.onresult=e=>{const said=e.results[e.results.length-1][0].transcript;$('#prompt').value=($('#prompt').value+' '+said).trim();$('#prompt').focus();liveVoiceActive=false;try{liveRecognition.stop()}catch(_){}$('#liveVoiceBtn').textContent='🔴 Sesli sohbeti başlat';$('#form').requestSubmit()};
+ liveRecognition.onerror=()=>{liveVoiceActive=false;$('#liveVoiceBtn').textContent='🔴 Sesli sohbeti başlat';alert('Mikrofon veya ses tanıma hatası. Tarayıcı mikrofon iznini kontrol et.')};
+ liveRecognition.onend=()=>{if(liveVoiceActive){liveVoiceActive=false;$('#liveVoiceBtn').textContent='🔴 Sesli sohbeti başlat'}};
+ try{liveRecognition.start()}catch(err){liveVoiceActive=false;$('#liveVoiceBtn').textContent='🔴 Sesli sohbeti başlat';alert(err.message||'Sesli sohbet başlatılamadı.')}
 };
 $('#exportBtn').onclick=()=>{
  const c=current();if(!c){alert('İndirilecek sohbet yok.');return}
