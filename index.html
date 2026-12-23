@@ -701,20 +701,28 @@ if(/^\d{9}$/.test(text)&&pendingAttachments.length===0){
     return;
   }
 }const submittedAttachments=pendingAttachments;pendingAttachments=[];renderAttachments();if(!active)fresh();const c=current();const attachmentSummary=submittedAttachments.map(a=>a.name).join(', ');const userLabel=text||(attachmentSummary?'Dosya ekledi: '+attachmentSummary:'');
-const memoryYes=/^(?:evet|e(?:vet)?|onaylıyorum|onayliyorum|tamam|olur|kaydet|kaydedebilirsin|kesinlikle)[.!\s]*$/iu.test(text);
-const memoryNo=/^(?:hayır|hayir|vazgeç|vazgeçtim|iptal)[.!\s]*$/iu.test(text);
-const memoryIntent=/\b(?:hatırla|hatirla|hafızana\s+(?:ekle|al)|hafizana\s+(?:ekle|al)|kalıcı\s+(?:olarak\s+)?kaydet|unutma|bunu\s+kaydet|şunu\s+kaydet|bunu\s+hatırla)\b/iu.test(text);
-const memoryNameIntent=/\b(?:adımı|ismimi|adımı\s+ve\s+ismimi)\s+(?:hatırla|kaydet|unutma)\b/iu.test(text);
+const memoryYes=/^(?:evet|e(?:vet)?|onaylıyorum|onayliyorum|tamam|olur|kaydet|kaydedebilirsin|kesinlikle)[.!\\s]*$/iu.test(text);
+const memoryNo=/^(?:hayır|hayir|vazgeç|vazgeçtim|iptal)[.!\\s]*$/iu.test(text);
+const memoryIntent=/\\b(?:hatırla|hatirla|hafızana\\s+(?:ekle|al)|hafizana\\s+(?:ekle|al)|kalıcı\\s+(?:olarak\\s+)?kaydet|unutma|bunu\\s+kaydet|şunu\\s+kaydet|bunu\\s+hatırla)\\b/iu.test(text);
+const memoryNameIntent=/\\b(?:adımı|ismimi|adımı\\s+ve\\s+ismimi)\\s+(?:hatırla|kaydet|unutma)\\b/iu.test(text);
+// Kullanıcı kendisini doğrudan tanıttığında adı hemen tanınır ve kalıcı hafızaya eklenir.
+const directName=text.match(/(?:benim\\s+adım|adım|ismim)\\s*(?:[:=]|ise)?\\s*([\\p{L}][\\p{L}'-]{1,30}(?:\\s+[\\p{L}][\\p{L}'-]{1,30})?)(?=$|[,.!])/iu);
 if(memoryNo)c.pendingMemoryCapture=null;
-if(memoryIntent){
- const direct=text.match(/(?:adım|ismim|benim\s+adım)\s*(?:[:=]|ise)?\s*([\p{L}][\p{L}\s'-]{1,40})/iu);
- if(direct&&!memoryNameIntent){try{const existing=await loadAccountMemory();const entry='Kullanıcının belirttiği adı: '+direct[1].trim();await saveAccountMemory([existing,entry].filter(Boolean).join('\n').slice(0,1200));c.pendingMemoryCapture=null;}catch(error){console.warn('Açık hafıza kaydı başarısız:',error)}}
- else c.pendingMemoryCapture=memoryNameIntent?'name':true;
-}else if(c.pendingMemoryCapture&& !memoryYes && !memoryNo && text){
+if(directName){
+ try{
+  const existing=await loadAccountMemory();
+  const name=directName[1].trim();
+  const withoutOld=existing.split('\\n').filter(line=>!/^Kullanıcının belirttiği adı:/iu.test(line));
+  await saveAccountMemory([...withoutOld,'Kullanıcının belirttiği adı: '+name].filter(Boolean).join('\\n').slice(0,1200));
+  c.pendingMemoryCapture=null;
+ }catch(error){console.warn('Ad hafızaya kaydedilemedi:',error)}
+}else if(memoryIntent){
+ c.pendingMemoryCapture=memoryNameIntent?'name':true;
+}else if(c.pendingMemoryCapture && !memoryYes && !memoryNo && text){
  try{
   const existing=await loadAccountMemory();
   const entry=c.pendingMemoryCapture==='name'?'Kullanıcının belirttiği adı: '+text.trim():'Kullanıcının açıkça kaydetmek istediği bilgi: '+text.trim();
-  await saveAccountMemory([existing,entry].filter(Boolean).join('\n').slice(0,1200));
+  await saveAccountMemory([existing,entry].filter(Boolean).join('\\n').slice(0,1200));
   c.pendingMemoryCapture=null;
  }catch(error){console.warn('Onaylanan hafıza kaydı başarısız:',error)}
 }
