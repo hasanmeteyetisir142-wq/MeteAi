@@ -497,7 +497,8 @@ export default {
             body: JSON.stringify({
               model,
               messages,
-              max_completion_tokens: 1200,
+              // Qwen OTPM ve 120B TPM limitlerine gore model bazli cikti siniri.
+              max_completion_tokens: model.includes("qwen") ? 850 : model.includes("120b") ? 450 : 1200,
               reasoning_effort: "low",
               stream: false
             })
