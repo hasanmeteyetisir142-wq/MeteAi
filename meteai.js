@@ -319,7 +319,7 @@ export default {
     if (url.pathname === "/v1/chat/completions") {
       try {
         const body = await request.json();
-        if (!env.GROQ_API_KEY) return json({ error: "GROQ_API_KEY Worker secret ayarlanmamış." }, 503);
+        if (!env.GROQ_API_KEY && body.multi_model !== true) return json({ error: "GROQ_API_KEY Worker secret ayarlanmamış." }, 503);
 
         // Groq'un güncel reasoning modelleri system rolünü her zaman kabul etmeyebilir.
         // Sistem talimatını ilk kullanıcı mesajına ekleyerek uyumluluğu artır.
