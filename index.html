@@ -108,13 +108,22 @@ async function setAccountSession(data){const result=await sb.auth.setSession(dat
 function updateWelcomeGreeting(user){
  const now=new Date(),hour=now.getHours(),day=now.getDay();
  const name=String(user?.user_metadata?.username||'').trim();
- const who=name?' '+name:'';
- let greeting=hour<5?'İyi geceler':hour<12?'Günaydın':hour<18?'İyi günler':'İyi akşamlar';
+ const suffix=name?' '+name:'';
  const dayNames=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
- const dayMessages=['Pazar gününü güzel değerlendirelim.','Yeni haftaya güzel bir başlangıç yapalım.','Salı günü için yeni fikirler üretelim.','Haftanın ortasında yeni şeyler deneyelim.','Bugün de güzel işler çıkarabiliriz.','Hafta sonuna yaklaşırken yeni bir şeyler yapalım.','Cumartesi günü projelerine zaman ayırabiliriz.'];
+ const greetings=hour<5
+  ?['İyi geceler, bugün aklında neler var','Geceye güzel bir fikirle devam edelim mi','Biraz sohbet edelim mi']
+  :hour<12
+  ?['Günaydın! Bugün neler yapmak istersin','Yeni güne nasıl başlayalım','Bugün aklında hangi fikirler var','Harika bir gün için bir plan yapalım mı']
+  :hour<18
+  ?['Bugün ne yapmak istersin','Aklında neler var bugün','Birlikte bugün neler başaralım','Yeni bir şeyler üretmeye ne dersin','Sana bugün nasıl yardımcı olayım']
+  :['İyi akşamlar! Bugün neler yapalım','Akşam aklında neler var','Bugünü güzel bir fikirle tamamlayalım mı','Birlikte ne üzerinde çalışalım'];
+ if(day===5)greetings.push('Hayırlı cumalar! Bugün neler yapmak istersin','Cuman güzel geçsin! Bugün ne yapalım');
+ if(day===0)greetings.push('Güzel bir pazar olsun! Bugün ne yapmak istersin');
+ const greeting=greetings[Math.floor(Math.random()*greetings.length)];
  const title=$('#welcomeTitle'),subtitle=$('#welcomeSubtitle');
- if(title)title.textContent=greeting+who+'! Ben MeteAI.';
- if(subtitle)subtitle.textContent=dayNames[day]+' · '+dayMessages[day];
+ if(title)title.textContent=greeting+suffix+(name?'?':'?');
+ const dayMessages=['Pazar gününü güzel değerlendirelim.','Yeni haftaya güzel bir başlangıç yapalım.','Salı günü yeni fikirler üretelim.','Haftanın ortasında yeni şeyler deneyelim.','Bugün de güzel işler çıkarabiliriz.','Hayırlı cumalar! Güzel bir gün olsun.','Cumartesi günü yeni projelere zaman ayıralım.'];
+ if(subtitle)subtitle.textContent=dayNames[day]+' · '+dayMessages[day]+' Ben MeteAI.';
 }
 async function updateAccountButton(){if(!sb){$('#accountBtn').textContent='Hesap servisi kullanılamıyor';updateWelcomeGreeting(null);return}const {data}=await sb.auth.getSession();const user=data.session?.user;$('#accountBtn').textContent=user?'@'+(user.user_metadata?.username||'Hesabım')+' · Çıkış':'Giriş / Kayıt';updateWelcomeGreeting(user)}
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();notice('loginNotice','Giriş yapılıyor…');try{const data=await accountCall({action:'login',username:$('#loginUsername').value.trim(),password:$('#loginPassword').value});await setAccountSession(data);notice('loginNotice','Giriş başarılı.','ok');setTimeout(()=>closeModal(accountModal),500)}catch(err){notice('loginNotice',err.message,'error')}});
