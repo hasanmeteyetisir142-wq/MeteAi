@@ -108,7 +108,7 @@ async function setAccountSession(data){const result=await sb.auth.setSession(dat
 function updateWelcomeGreeting(user){
  const now=new Date(),hour=now.getHours(),day=now.getDay();
  const rawName=String(user?.user_metadata?.username||'').trim();
- const cleanName=rawName.replace(/\\d+$/,'').trim();
+ const cleanName=rawName.replace(/\d+$/,'').trim();
  const displayName=cleanName?cleanName.charAt(0).toLocaleUpperCase('tr-TR')+cleanName.slice(1):'';
  const dayNames=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
  // Aynı gün ve saat diliminde aynı mesaj gösterilir; yenilemede rastgele değişmez.
