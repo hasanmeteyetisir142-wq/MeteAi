@@ -700,7 +700,25 @@ if(/^\d{9}$/.test(text)&&pendingAttachments.length===0){
     alert('Gizli test modu sunucusuna ulaşılamadı. Worker dağıtımını kontrol et.');
     return;
   }
-}const submittedAttachments=pendingAttachments;pendingAttachments=[];renderAttachments();if(!active)fresh();const c=current();const attachmentSummary=submittedAttachments.map(a=>a.name).join(', ');const userLabel=text||(attachmentSummary?'Dosya ekledi: '+attachmentSummary:'');c.messages.push({role:'user',content:userLabel});if(c.messages.length===1)c.title=(text||attachmentSummary||'Dosya').slice(0,34);$('#welcome').style.display='none';add('user',userLabel+(attachmentSummary?'\\n\\n[Eklenen dosya: '+attachmentSummary+']':''),c.messages.length-1);$('#prompt').value='';persist();busy=true;stopRequested=false;activeController=new AbortController();$('#send').disabled=true;$('#stop').hidden=false;$('#stop').disabled=false;const waiting=add('assistant','MeteAI düşünüyor…');activeWaiting=waiting;const thinkingStarted=Date.now();const thinkingTimer=setInterval(()=>{waiting.textContent='MeteAI düşünüyor… ('+Math.max(1,Math.floor((Date.now()-thinkingStarted)/1000))+' sn)';},1000);
+}const submittedAttachments=pendingAttachments;pendingAttachments=[];renderAttachments();if(!active)fresh();const c=current();const attachmentSummary=submittedAttachments.map(a=>a.name).join(', ');const userLabel=text||(attachmentSummary?'Dosya ekledi: '+attachmentSummary:'');
+const memoryYes=/^(?:evet|e(?:vet)?|onaylıyorum|onayliyorum|tamam|olur|kaydet|kaydedebilirsin|kesinlikle)[.!\s]*$/iu.test(text);
+const memoryNo=/^(?:hayır|hayir|vazgeç|vazgeçtim|iptal)[.!\s]*$/iu.test(text);
+const memoryIntent=/\b(?:hatırla|hatirla|hafızana\s+(?:ekle|al)|hafizana\s+(?:ekle|al)|kalıcı\s+(?:olarak\s+)?kaydet|unutma|bunu\s+kaydet|şunu\s+kaydet|bunu\s+hatırla)\b/iu.test(text);
+const memoryNameIntent=/\b(?:adımı|ismimi|adımı\s+ve\s+ismimi)\s+(?:hatırla|kaydet|unutma)\b/iu.test(text);
+if(memoryNo)c.pendingMemoryCapture=null;
+if(memoryIntent){
+ const direct=text.match(/(?:adım|ismim|benim\s+adım)\s*(?:[:=]|ise)?\s*([\p{L}][\p{L}\s'-]{1,40})/iu);
+ if(direct&&!memoryNameIntent){try{const existing=await loadAccountMemory();const entry='Kullanıcının belirttiği adı: '+direct[1].trim();await saveAccountMemory([existing,entry].filter(Boolean).join('\n').slice(0,1200));c.pendingMemoryCapture=null;}catch(error){console.warn('Açık hafıza kaydı başarısız:',error)}}
+ else c.pendingMemoryCapture=memoryNameIntent?'name':true;
+}else if(c.pendingMemoryCapture&& !memoryYes && !memoryNo && text){
+ try{
+  const existing=await loadAccountMemory();
+  const entry=c.pendingMemoryCapture==='name'?'Kullanıcının belirttiği adı: '+text.trim():'Kullanıcının açıkça kaydetmek istediği bilgi: '+text.trim();
+  await saveAccountMemory([existing,entry].filter(Boolean).join('\n').slice(0,1200));
+  c.pendingMemoryCapture=null;
+ }catch(error){console.warn('Onaylanan hafıza kaydı başarısız:',error)}
+}
+c.messages.push({role:'user',content:userLabel});if(c.messages.length===1)c.title=(text||attachmentSummary||'Dosya').slice(0,34);$('#welcome').style.display='none';add('user',userLabel+(attachmentSummary?'\\n\\n[Eklenen dosya: '+attachmentSummary+']':''),c.messages.length-1);$('#prompt').value='';persist();busy=true;stopRequested=false;activeController=new AbortController();$('#send').disabled=true;$('#stop').hidden=false;$('#stop').disabled=false;const waiting=add('assistant','MeteAI düşünüyor…');activeWaiting=waiting;const thinkingStarted=Date.now();const thinkingTimer=setInterval(()=>{waiting.textContent='MeteAI düşünüyor… ('+Math.max(1,Math.floor((Date.now()-thinkingStarted)/1000))+' sn)';},1000);
 try{
 const imageAttachment=submittedAttachments.find(a=>a.kind==='image');
 if(imageAttachment)setPreviousImage(c.id,imageAttachment.data);
