@@ -251,16 +251,36 @@ function scheduleCloudChatSave(){if(cloudHydrating||!sb)return;clearTimeout(clou
 async function saveCloudChatHistory(){if(cloudHydrating||!sb)return;if(cloudSyncBusy){cloudSyncQueued=true;return}cloudSyncBusy=true;try{const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id)return;const backup=await encodeChatBackup({chats,trash});if(backup.payload.length>3900000){console.warn('Sohbet yedeği 3.9 MB sınırını aştı; bulut kaydı yapılmadı.');return;}const {error}=await sb.from('meteai_chat_history').upsert({user_id:session.user.id,payload:backup.payload,encoding:backup.encoding,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error;cloudSyncUserId=session.user.id;}catch(error){console.warn('Sohbetler buluta kaydedilemedi:',error.message||error)}finally{cloudSyncBusy=false;if(cloudSyncQueued){cloudSyncQueued=false;scheduleCloudChatSave()}}}
 async function syncCloudChatHistory(){if(!sb)return;clearTimeout(cloudSaveTimer);const {data:{session}}=await sb.auth.getSession();const userId=session?.user?.id||null;if(!userId){cloudSyncUserId=null;return}if(cloudSyncUserId===userId)return;cloudHydrating=true;try{const {data,error}=await sb.from('meteai_chat_history').select('payload,encoding').eq('user_id',userId).maybeSingle();if(error)throw error;let remote={chats:[],trash:[]};if(data)remote=await decodeChatBackup(data);const localChats=chats,localTrash=trash;const mergedChats=[...localChats,...(remote.chats||[]).filter(c=>!localChats.some(x=>x.id===c.id))];const mergedTrash=[...localTrash,...(remote.trash||[]).filter(c=>!localTrash.some(x=>x.id===c.id))];chats=mergedChats;trash=mergedTrash;active=chats[0]?.id||null;localStorage.setItem('meteai_chats',JSON.stringify(chats));localStorage.setItem('meteai_trash',JSON.stringify(trash));renderHistory();if(active)renderChat();else renderChat();cloudSyncUserId=userId;}catch(error){console.warn('Bulut sohbet geçmişi yüklenemedi:',error.message||error)}finally{cloudHydrating=false}if(chats.length||trash.length)scheduleCloudChatSave();}
 let accountMemoryUserId=null;
+async function encodeAccountMemory(value){
+ const raw=JSON.stringify({memory:String(value||'')});
+ if(typeof CompressionStream==='undefined')return {payload:raw,encoding:'json'};
+ const stream=new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'));
+ const bytes=new Uint8Array(await new Response(stream).arrayBuffer());let binary='';
+ for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+ return {payload:btoa(binary),encoding:'gzip-base64'};
+}
+async function decodeAccountMemory(row){
+ if(!row)return '';
+ if(row.encoding!=='gzip-base64')return String(row.memory||JSON.parse(row.payload||'{}').memory||'');
+ if(typeof DecompressionStream==='undefined')throw new Error('Sıkıştırılmış hafıza bu tarayıcıda açılamıyor.');
+ const binary=atob(row.payload||'');const bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const data=JSON.parse(await new Response(stream).text());return String(data.memory||'');
+}
 async function loadAccountMemory(){
  if(!sb)return localStorage.getItem('meteai_memory')||'';
  try{const {data:{session}}=await sb.auth.getSession();const userId=session?.user?.id;if(!userId){accountMemoryUserId=null;return localStorage.getItem('meteai_memory')||'';}if(accountMemoryUserId===userId)return localStorage.getItem('meteai_memory')||'';
- const {data,error}=await sb.from('meteai_user_memory').select('memory').eq('user_id',userId).maybeSingle();if(error)throw error;const memory=String(data?.memory||'');localStorage.setItem('meteai_memory',memory);accountMemoryUserId=userId;return memory;
+ const {data,error}=await sb.from('meteai_user_memory').select('memory,payload,encoding').eq('user_id',userId).maybeSingle();if(error)throw error;
+ const memory=await decodeAccountMemory(data);localStorage.setItem('meteai_memory',memory);accountMemoryUserId=userId;return memory;
  }catch(error){console.warn('Kullanıcı tercihleri alınamadı:',error.message||error);return localStorage.getItem('meteai_memory')||'';}
 }
 async function saveAccountMemory(memory){
  const clean=String(memory||'').trim().slice(0,1200);localStorage.setItem('meteai_memory',clean);if(!sb)return {synced:false};
  const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id)return {synced:false};
- const {error}=await sb.from('meteai_user_memory').upsert({user_id:session.user.id,memory:clean,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error;accountMemoryUserId=session.user.id;return {synced:true};
+ const backup=await encodeAccountMemory(clean);
+ const {error}=await sb.from('meteai_user_memory').upsert({user_id:session.user.id,memory:'',payload:backup.payload,encoding:backup.encoding,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+ if(error)throw error;accountMemoryUserId=session.user.id;return {synced:true,compressed:backup.encoding==='gzip-base64'};
 }
 if(sb)sb.auth.onAuthStateChange((event,session)=>{updateAccountButton();if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED')setTimeout(()=>{syncCloudChatHistory();loadAccountMemory();},0);if(event==='SIGNED_OUT'){cloudSyncUserId=null;accountMemoryUserId=null;}});
 function getPreviousImage(id){if(imageMemory.has(id))return imageMemory.get(id);const c=chats.find(x=>x.id===id);const saved=[...(c?.messages||[])].reverse().find(m=>m.imageData);return saved?.imageData||sessionStorage.getItem('meteai_image_'+id)||null}
