@@ -250,38 +250,6 @@ async function decodeChatBackup(row){if(row.encoding!=='gzip-base64')return JSON
 function scheduleCloudChatSave(){if(cloudHydrating||!sb||!accountSessionActive)return;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(()=>saveCloudChatHistory(),900);}
 async function saveCloudChatHistory(){if(cloudHydrating||!sb)return;if(cloudSyncBusy){cloudSyncQueued=true;return}cloudSyncBusy=true;try{const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id)return;const backup=await encodeChatBackup({chats,trash});if(backup.payload.length>3900000){console.warn('Sohbet yedeği 3.9 MB sınırını aştı; bulut kaydı yapılmadı.');return;}const {error}=await sb.from('meteai_chat_history').upsert({user_id:session.user.id,payload:backup.payload,encoding:backup.encoding,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error;cloudSyncUserId=session.user.id;}catch(error){console.warn('Sohbetler buluta kaydedilemedi:',error.message||error)}finally{cloudSyncBusy=false;if(cloudSyncQueued){cloudSyncQueued=false;scheduleCloudChatSave()}}}
 async function syncCloudChatHistory(){if(!sb)return;clearTimeout(cloudSaveTimer);const {data:{session}}=await sb.auth.getSession();const userId=session?.user?.id||null;if(!userId){accountSessionActive=false;cloudSyncUserId=null;return}accountSessionActive=true;if(cloudSyncUserId===userId)return;cloudHydrating=true;let expiredTrash=false;try{if(!cloudSyncUserId){localStorage.setItem('meteai_guest_chats_backup',JSON.stringify({chats,trash}));}const {data,error}=await sb.from('meteai_chat_history').select('payload,encoding').eq('user_id',userId).maybeSingle();if(error)throw error;const remote=data?await decodeChatBackup(data):{chats:[],trash:[]};chats=Array.isArray(remote.chats)?remote.chats:[];trash=Array.isArray(remote.trash)?remote.trash:[];expiredTrash=cleanupTrash();active=chats[0]?.id||null;localStorage.removeItem('meteai_chats');localStorage.removeItem('meteai_trash');renderHistory();renderChat();cloudSyncUserId=userId;}catch(error){console.warn('Bulut sohbet geçmişi yüklenemedi:',error.message||error)}finally{cloudHydrating=false;if(expiredTrash)scheduleCloudChatSave()}}
-async function retrieveRelevantPersonalHistory(query,currentChatId){
- const q=String(query||'').toLocaleLowerCase('tr-TR');
- const greeting=/^\\s*(?:merhaba|selam|hey|günaydın|iyi günler|iyi akşamlar|iyi geceler)[!,.\\s]*$/iu.test(q);
- if(!greeting&&!/(önce|daha önce|geçen|hatırla|hatırl|adım|ismim|ben kimim|sevdiğim|tercihim|konuşmuştuk|demiştim|söylemiştim|biliyor musun|ne demiştim|hangi .* seviyorum)/iu.test(q))return '';
- const tokens=[...new Set((q.match(/[\\p{L}\\p{N}]{3,}/gu)||[]).filter(w=>!['benim','bana','bunu','şunu','nedir','nasıl','acaba','lütfen','için','olan','daha','önceki','sohbet','konuşma','merhaba','selam','günaydın','hey','günler','akşamlar','geceler'].includes(w)))].slice(0,18);
- let sourceChats=[];
- try{
-  const {data:{session}}=await sb.auth.getSession();
-  if(session?.user?.id){
-   const {data,error}=await sb.from('meteai_chat_history').select('payload,encoding').eq('user_id',session.user.id).maybeSingle();
-   if(error)throw error;
-   const backup=data?await decodeChatBackup(data):{chats:[]};
-   sourceChats=Array.isArray(backup.chats)?backup.chats:[];
-  }else sourceChats=chats;
- }catch(error){console.warn('Kişisel geçmiş aranamadı:',error.message||error);return '';}
- const ranked=[];
- for(const c of sourceChats){
-  if(!c||c.id===currentChatId)continue;
-  const msgs=Array.isArray(c.messages)?c.messages:[];
-  const text=msgs.map(m=>String(m.content||'')).join(' ').toLocaleLowerCase('tr-TR');
-  const title=String(c.title||'').toLocaleLowerCase('tr-TR');
-  const hay=title+' '+text;
-  const hits=tokens.filter(t=>hay.includes(t)).length;
-  const selfIntro=/(?:benim adım|adım|ismim|bana .* diye hitap|ben hasan|ben mete)/iu.test(text);
-  if(!greeting&&hits<1)continue;
-  ranked.push({score:greeting?(selfIntro?100:0)+hits:hits,when:Number(c.updatedAt||c.createdAt||0),title:String(c.title||'Eski sohbet'),excerpts:msgs.filter(m=>m&&['user','assistant'].includes(m.role)&&String(m.content||'').trim()).slice(greeting?-18:-18)});
- }
- ranked.sort((a,b)=>b.score-a.score||b.when-a.when);
- const chosen=ranked.slice(0,greeting?5:3);
- if(!chosen.length)return '';
- return chosen.map(c=>'SOHBET: '+c.title+'\\n'+c.excerpts.slice(greeting?-18:-8).map(m=>(m.role==='user'?'Kullanıcı: ':'MeteAI: ')+String(m.content||'').slice(0,700)).join('\\n')).join('\\n---\\n').slice(0,6500);
-}
 let accountMemoryUserId=null;
 async function encodeAccountMemory(value){
  const raw=JSON.stringify({memory:String(value||'')});
@@ -850,15 +818,7 @@ if(imageAttachment && latestUserIndex>=0){
 }
 const savedMemory=await loadAccountMemory();
 let accountIdentity='';
-try{
- const {data:{session:identitySession}}=await sb.auth.getSession();
- const identityUser=identitySession?.user;
- const identityName=String(identityUser?.user_metadata?.username||identityUser?.user_metadata?.full_name||identityUser?.user_metadata?.name||'').trim();
- if(identityName)accountIdentity='HESAP PROFİLİNDEN DOĞRULANAN KULLANICI ADI: '+identityName+'. Bu bilgi mevcut oturumun hesap profilinden alınmıştır. Kullanıcı adını veya adını sorarsa şu ifadeyi kullan: “Daha önce dediğim gibi, senin hesabındaki kullanıcı adın '+identityName+'. Bu, bu sohbet oturumunda görünen kullanıcı adındır.” Kullanıcı adını sorarken “adını bilmiyorum”, “bu sohbette paylaşmadın” veya “başka kaynağa erişimim yok” deme. Bu kullanıcı adını gerçek adıymış gibi sunma.';
-}catch(error){console.warn('Hesap adı bağlamı alınamadı:',error?.message||error)}
-const latestUserText=String(fullUserText||requestMessages.filter(m=>m.role==='user').slice(-1)[0]?.content||'');
-const personalHistory=await retrieveRelevantPersonalHistory(latestUserText,active);
-const systemContent=SYSTEM_PROMPT+(accountIdentity?"\\n\\n"+accountIdentity:"")+(localStorage.getItem("meteai_short_mode")==="1"?"\\n\\nKISA CEVAP MODU: Gereksiz açıklama yapma; doğrudan ve kısa yanıt ver.":"")+(savedMemory?"\\n\\nKULLANICININ AÇIKÇA KAYDETTİĞİ GENEL TERCİHLERİ (yalnızca yanıtları kişiselleştirmek için kullan; yeni bilgi uydurma): "+savedMemory:"")+(personalHistory?"\\n\\nBU KULLANICININ KENDİ ESKİ SOHBETLERİNDEN SORUYA UYGUN BULUNAN KISA BAĞLAM. Yalnızca ilgiliyse kullan; başka kişiye ait değildir; çelişki varsa güncel mesajı esas al; bulunmayan bilgiyi uydurma:\\n"+personalHistory:"");
+const systemContent=SYSTEM_PROMPT+"\\n\\nKİŞİSEL BİLGİ VE HAFIZA KURALI: Eski sohbetleri, sohbet başlıklarını veya mesaj geçmişini tarayarak kullanıcının adını, kimliğini ya da tercihlerini çıkarma. Kullanıcının adı kayıtlı tercih hafızasında açıkça yoksa adını bildiğini iddia etme; doğal biçimde doğrudan sor. Kullanıcı adını söylediğinde bu konuşmada doğru kullan. Kullanıcı açıkça “bunu hatırla/kaydet” derse veya bilgi gelecekteki konuşmalarda gerçekten gerekli ve kalıcıysa yalnızca o bilgiyi hafızaya ekle; her mesajı, sohbeti veya geçici ayrıntıyı kaydetme. Emin olmadığında kaydetmeden önce izin iste. Kullanıcının e-posta hesabına giriş yaptığında tüm sohbet geçmişi o hesaba bağlı bulut geçmişinden yüklenmelidir."+(localStorage.getItem("meteai_short_mode")==="1"?"\\n\\nKISA CEVAP MODU: Gereksiz açıklama yapma; doğrudan ve kısa yanıt ver.":"")+(savedMemory?"\\n\\nKULLANICININ KALICI HAFIZAYA KAYDETTİĞİ BİLGİLER/TERCİHLER (yalnızca yanıtları kişiselleştirmek için kullan; yeni bilgi uydurma): "+savedMemory:"");
 let completionMessages=[{role:"system",content:systemContent},...requestMessages];
 let answer="",finishReason="",data=null;
 const maxFileContinuationRounds=fileCreationRequest?3:0;
