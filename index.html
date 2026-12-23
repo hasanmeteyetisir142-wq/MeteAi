@@ -144,6 +144,25 @@ function correctTurkishIntentTypos(value){
     return best&&score===1?best:word;
   });
 }
+async function checkImageClarity(prompt){
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},signal:activeController?.signal,body:JSON.stringify({
+      messages:[
+        {role:'system',content:'Sen görsel isteği netlik denetleyicisisin. Kullanıcının görsel üretme isteğini değerlendir. Konu/nesne ve istenen temel eylem anlaşılırsa needs_clarification=false döndür; stil, ışık, açı veya arka plan gibi isteğe bağlı ayrıntıları sorma, varsayılan seç. Görselin ana konusu hiç belirtilmemişse veya birden fazla ciddi farklı yorum varsa needs_clarification=true döndür ve Türkçe, tek cümlelik, doğal bir netleştirme sorusu sor. Kullanıcı "bir görsel yap", "güzel bir şey çiz" gibi ne istediğini söylemeyen isteklerde mutlaka soru sor. Kullanıcının açıkça belirttiği nesneyi değiştirme veya başka nesneyle karıştırma. Yalnızca JSON döndür: {"needs_clarification":true,"question":"Tam olarak nasıl bir görsel istiyorsun?"} veya {"needs_clarification":false,"question":""}.'},
+        {role:'user',content:String(prompt||'')}
+      ],temperature:0,max_completion_tokens:120
+    })});
+    if(!r.ok)throw new Error('Netlik denetimi başarısız');
+    const d=await r.json(),raw=String(d.choices?.[0]?.message?.content||'').trim();
+    const parsed=JSON.parse(raw.replace(/^\x60\x60\x60(?:json)?/i,'').replace(/\x60\x60\x60$/,'').trim());
+    return {needs:parsed.needs_clarification===true,question:String(parsed.question||'Tam olarak nasıl bir görsel istiyorsun?')};
+  }catch(_){
+    const t=String(prompt||'').toLocaleLowerCase('tr-TR');
+    const vague=/^(?:bana\s*)?(?:bir|bi)?\s*(?:görsel|resim|fotoğraf|çizim)?\s*(?:yap|oluştur|üret|çiz)?[.!?\s]*$/iu.test(t)
+      || /\b(güzel bir şey|bir şey|rastgele bir şey)\b/iu.test(t);
+    return {needs:vague,question:'Tam olarak nasıl bir görsel istiyorsun? Kısaca tarif eder misin?'};
+  }
+}
 async function detectImageIntent(text){
   const normalized=correctTurkishIntentTypos(text).toLocaleLowerCase('tr-TR').trim();
   const asksToDepict=/\b(?:yap\w*|çiz\w*|resmet\w*|oluştur\w*|olustur\w*|üret\w*|uret\w*|tasarla\w*|hazırla\w*)\b/iu.test(normalized);
@@ -435,6 +454,15 @@ if(retryImage && c.lastImageTask){
   pendingAttachments=[];renderAttachments();
   return;
 }
+if(c.pendingImageClarification){
+  const original=c.pendingImageClarification;
+  c.pendingImageClarification=null;
+  const combined=original+'\nKullanıcının netleştirmesi: '+correctedIntentText;
+  await generateImage(combined,waiting,c,'create');
+  pendingAttachments=[];renderAttachments();
+  return;
+}
+
 
 // Catch joined/colloquial spellings such as "kedivideoso" and common
 // inflections/typos, so these requests never fall through to chat.
@@ -475,6 +503,15 @@ const followupImageEdit=explicitEditIntent || (hasPreviousImage && (
 ));
 const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(correctedIntentText));
 if(isVisualRequest){
+  const clarity=await checkImageClarity(correctedIntentText);
+  if(clarity.needs){
+    c.pendingImageClarification=correctedIntentText;
+    const question=clarity.question||'Tam olarak nasıl bir görsel istiyorsun?';
+    waiting.textContent=question;
+    c.messages.push({role:'assistant',content:question});
+    persist();
+    return;
+  }
   const explicitSexualImageRequest=/(?:\bam\b|vajina|penis|genital|cinsel organ|pornograf|porno|çıplaklık|çıplak\s+(?:kadın|erkek|insan)|nude|naked|explicit sex)/iu.test(correctedIntentText)
     && /(?:resim|görsel|fotoğraf|çiz|oluştur|üret|yap|göster|tasarla)/iu.test(correctedIntentText);
   if(explicitSexualImageRequest){
