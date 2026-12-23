@@ -252,9 +252,9 @@ async function saveCloudChatHistory(){if(cloudHydrating||!sb)return;if(cloudSync
 async function syncCloudChatHistory(){if(!sb)return;clearTimeout(cloudSaveTimer);const {data:{session}}=await sb.auth.getSession();const userId=session?.user?.id||null;if(!userId){cloudSyncUserId=null;return}if(cloudSyncUserId===userId)return;cloudHydrating=true;try{if(!cloudSyncUserId){localStorage.setItem('meteai_guest_chats_backup',JSON.stringify({chats,trash}));}const {data,error}=await sb.from('meteai_chat_history').select('payload,encoding').eq('user_id',userId).maybeSingle();if(error)throw error;const remote=data?await decodeChatBackup(data):{chats:[],trash:[]};chats=Array.isArray(remote.chats)?remote.chats:[];trash=Array.isArray(remote.trash)?remote.trash:[];active=chats[0]?.id||null;localStorage.setItem('meteai_chats',JSON.stringify(chats));localStorage.setItem('meteai_trash',JSON.stringify(trash));renderHistory();renderChat();cloudSyncUserId=userId;}catch(error){console.warn('Bulut sohbet geçmişi yüklenemedi:',error.message||error)}finally{cloudHydrating=false}}
 async function retrieveRelevantPersonalHistory(query,currentChatId){
  const q=String(query||'').toLocaleLowerCase('tr-TR');
- if(!/(önce|daha önce|geçen|hatırla|hatırl|adım|ismim|ben kimim|sevdiğim|tercihim|konuşmuştuk|demiştim|söylemiştim|biliyor musun|ne demiştim|hangi .* seviyorum)/iu.test(q))return '';
- const tokens=[...new Set((q.match(/[\\p{L}\\p{N}]{3,}/gu)||[]).filter(w=>!['benim','bana','bunu','şunu','nedir','nasıl','acaba','lütfen','için','olan','daha','önceki','sohbet','konuşma'].includes(w)))].slice(0,18);
- if(!tokens.length)return '';
+ const greeting=/^\\s*(?:merhaba|selam|hey|günaydın|iyi günler|iyi akşamlar|iyi geceler)[!,.\\s]*$/iu.test(q);
+ if(!greeting&&!/(önce|daha önce|geçen|hatırla|hatırl|adım|ismim|ben kimim|sevdiğim|tercihim|konuşmuştuk|demiştim|söylemiştim|biliyor musun|ne demiştim|hangi .* seviyorum)/iu.test(q))return '';
+ const tokens=[...new Set((q.match(/[\\p{L}\\p{N}]{3,}/gu)||[]).filter(w=>!['benim','bana','bunu','şunu','nedir','nasıl','acaba','lütfen','için','olan','daha','önceki','sohbet','konuşma','merhaba','selam','günaydın','hey','günler','akşamlar','geceler'].includes(w)))].slice(0,18);
  let sourceChats=[];
  try{
   const {data:{session}}=await sb.auth.getSession();
@@ -273,14 +273,14 @@ async function retrieveRelevantPersonalHistory(query,currentChatId){
   const title=String(c.title||'').toLocaleLowerCase('tr-TR');
   const hay=title+' '+text;
   const hits=tokens.filter(t=>hay.includes(t)).length;
-  if(hits<1)continue;
-  const excerpts=msgs.filter(m=>m&&['user','assistant'].includes(m.role)&&String(m.content||'').trim()).slice(-18);
-  ranked.push({score:hits,when:Number(c.updatedAt||c.createdAt||0),title:String(c.title||'Eski sohbet'),excerpts});
+  const selfIntro=/(?:benim adım|adım|ismim|bana .* diye hitap|ben hasan|ben mete)/iu.test(text);
+  if(!greeting&&hits<1)continue;
+  ranked.push({score:greeting?(selfIntro?100:0)+hits:hits,when:Number(c.updatedAt||c.createdAt||0),title:String(c.title||'Eski sohbet'),excerpts:msgs.filter(m=>m&&['user','assistant'].includes(m.role)&&String(m.content||'').trim()).slice(greeting?-18:-18)});
  }
  ranked.sort((a,b)=>b.score-a.score||b.when-a.when);
- const chosen=ranked.slice(0,3);
+ const chosen=ranked.slice(0,greeting?5:3);
  if(!chosen.length)return '';
- return chosen.map(c=>'SOHBET: '+c.title+'\\n'+c.excerpts.slice(-8).map(m=>(m.role==='user'?'Kullanıcı: ':'MeteAI: ')+String(m.content||'').slice(0,700)).join('\\n')).join('\\n---\\n').slice(0,5000);
+ return chosen.map(c=>'SOHBET: '+c.title+'\\n'+c.excerpts.slice(greeting?-18:-8).map(m=>(m.role==='user'?'Kullanıcı: ':'MeteAI: ')+String(m.content||'').slice(0,700)).join('\\n')).join('\\n---\\n').slice(0,6500);
 }
 let accountMemoryUserId=null;
 async function encodeAccountMemory(value){
