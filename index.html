@@ -42,6 +42,7 @@ const METEAI_SUPABASE_URL='https://ejlibyvpktqvervhpshz.supabase.co';
 const METEAI_SUPABASE_KEY='sb_publishable_1SnWJ0XNnY374CyeKldKvw_VMUCuYXg';
 const API='https://meteai-api.meteai.workers.dev/v1/chat/completions';
 const TEST_TOKEN_KEY='meteai_test_session';
+const $=s=>document.querySelector(s);
 
 try {
 const sb=window.supabase?.createClient ? window.supabase.createClient(METEAI_SUPABASE_URL,METEAI_SUPABASE_KEY) : null;
@@ -187,7 +188,7 @@ ChatGPT, Gemini ve Claude modellerinin birlikte kullanıldığını ancak sunucu
 Şu anda yalnızca bağlı modelin yanıt verdiğini biliyorsan üç modelin birlikte çalıştığını iddia etme.
 `;
 const IMAGE_API='https://meteai-api.meteai.workers.dev/v1/images/generations';
-const $=s=>document.querySelector(s);let chats=[],trash=[],active=null,busy=false,pendingAttachments=[],activeController=null,stopRequested=false,activeWaiting=null,pendingDeleteId=null;const imageMemory=new Map();
+let chats=[],trash=[],active=null,busy=false,pendingAttachments=[],activeController=null,stopRequested=false,activeWaiting=null,pendingDeleteId=null;const imageMemory=new Map();
 function getPreviousImage(id){if(imageMemory.has(id))return imageMemory.get(id);const c=chats.find(x=>x.id===id);const saved=[...(c?.messages||[])].reverse().find(m=>m.imageData);return saved?.imageData||sessionStorage.getItem('meteai_image_'+id)||null}
 function setPreviousImage(id,data){imageMemory.set(id,data);try{sessionStorage.setItem('meteai_image_'+id,data)}catch(_){}}
 async function imageToReferenceDataUrl(blob){const bitmap=await createImageBitmap(blob);/* FLUX.2 klein-4b requires every reference image to be smaller than 512x512. */const scale=Math.min(1,480/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();return canvas.toDataURL('image/jpeg',0.82)}
