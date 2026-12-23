@@ -11,8 +11,8 @@ Only text chat is enabled. Image generation/editing, search, test mode, admin co
 
 ## Cloudflare setup
 1. Create a KV namespace named `METEAI_PUBLIC_KEYS`.
-2. Create a Workers Rate Limiting namespace. Set its limit to 10 requests per 60 seconds.
-3. Put the KV namespace ID and rate-limit namespace ID in `wrangler.public-api.jsonc`.
+2. The rate-limit binding is configured in `wrangler.public-api.jsonc` with a unique account-level numeric namespace ID; you do not need to create a separate dashboard resource for it.
+3. The KV namespace ID is already filled in `wrangler.public-api.jsonc`.
 4. Set secrets on this Worker:
    - `GROQ_API_KEY`: a dedicated Groq key (do not reuse or publish it).
    - `PUBLIC_API_ADMIN_SECRET`: a long random admin secret.
