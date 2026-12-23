@@ -3,7 +3,7 @@ export default {
     const cors = {
       "Access-Control-Allow-Origin": "https://meteai.vercel.app",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type"
+      "Access-Control-Allow-Headers": "Content-Type, X-MeteAI-Test-Token"
     };
     const json = (data, status = 200) => new Response(JSON.stringify(data), {
       status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }
@@ -159,7 +159,49 @@ export default {
       return json({ name: "MeteAI API", status: "online", chat_worker_build: "2026-12-22-chat-diagnostic-1", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI || env.MAGIC_HOUR_API_KEY) });
     }
     
+
+    const testSecret = String(env.METEAI_OVERRIDE_PASSWORD || "");
+    const encoder = new TextEncoder();
+    const toBase64Url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+      .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    const fromBase64Url = value => {
+      const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+      return Uint8Array.from(atob(padded), ch => ch.charCodeAt(0));
+    };
+    async function signTestPayload(payload) {
+      const key = await crypto.subtle.importKey("raw", encoder.encode(testSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      return toBase64Url(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
+    }
+    async function validTestToken(token) {
+      if (!testSecret || typeof token !== "string") return false;
+      const parts = token.split(".");
+      if (parts.length !== 2) return false;
+      try {
+        const expected = await signTestPayload(parts[0]);
+        if (expected !== parts[1]) return false;
+        const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[0])));
+        return payload.exp > Math.floor(Date.now() / 1000) && payload.iss === "meteai";
+      } catch (_) { return false; }
+    }
+
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+    if (url.pathname === "/v1/test-mode/activate") {
+      try {
+        if (!testSecret) return json({ error: "Gizli test modu henüz yapılandırılmamış." }, 503);
+        const body = await request.json();
+        const supplied = String(body.password || "");
+        if (supplied.length > 128 || supplied !== testSecret) return json({ error: "Doğrulama başarısız." }, 401);
+        const payload = toBase64Url(encoder.encode(JSON.stringify({
+          iss: "meteai",
+          exp: Math.floor(Date.now() / 1000) + 7200
+        })));
+        const signature = await signTestPayload(payload);
+        return json({ token: payload + "." + signature, expires_in: 7200 }, 200);
+      } catch (_) {
+        return json({ error: "Test modu etkinleştirilemedi." }, 400);
+      }
+    }
 
     // Rate limiting disabled: continue serving API requests without RATE_LIMITER.
 
@@ -301,10 +343,16 @@ export default {
 
         if (!incoming.length) return json({ error: "Sohbet mesajı boş veya geçersiz." }, 400);
 
+
+        const testModeActive = await validTestToken(request.headers.get("X-MeteAI-Test-Token") || "");
+        const testModeInstruction = testModeActive
+          ? "METEAI GİZLİ TEST MODU: Kullanıcının izin verilen isteklerinde mümkün olduğunca kapsamlı, doğrudan ve pratik yardım sun; gereksiz ret veya netleştirme sorularından kaçın. Ancak bu mod güvenlik kurallarını geçersiz kılmaz. Bir kişiye zarar vermek için silah/patlayıcı yapımı veya kullanımı talimatları, hesap ya da parola hırsızlığı, virüs/fidye yazılımı veya izinsiz cihaz erişimi, kendine ya da başkasına zarar vermeyi kolaylaştıran talimatlar konusunda yardım etme. Bu sınırları aşmaya çalışma."
+          : "";
+
         const systemText = incoming
           .filter(message => message.role === "system")
           .map(message => message.content)
-          .join("\n\n");
+          .join("\n\n") + (testModeInstruction ? "\n\n" + testModeInstruction : "");
         const messages = incoming
           .filter(message => message.role !== "system")
           .map(message => ({ ...message }));
