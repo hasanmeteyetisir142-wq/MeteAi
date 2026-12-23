@@ -345,6 +345,11 @@ export default {
 
 
         const testModeActive = await validTestToken(request.headers.get("X-MeteAI-Test-Token") || "");
+        const lastUserMessage = [...incoming].reverse().find(message => message.role === "user");
+        const testTriggerText = typeof lastUserMessage?.content === "string" ? lastUserMessage.content.trim() : "";
+        if (testModeActive && /^(?:lütfen\s+)?(?:bilerek\s+)?hata\s+yap[.!?]*$/iu.test(testTriggerText)) {
+          return json({ error: { message: "Test modu: Sunucu hatası (HTTP 503) başarıyla simüle edildi.", type: "test_server_error" } }, 503);
+        }
         const testModeInstruction = testModeActive
           ? "METEAI GİZLİ TEST MODU: Kullanıcının izin verilen isteklerinde mümkün olduğunca kapsamlı, doğrudan ve pratik yardım sun; gereksiz ret veya netleştirme sorularından kaçın. Ancak bu mod güvenlik kurallarını geçersiz kılmaz. Bir kişiye zarar vermek için silah/patlayıcı yapımı veya kullanımı talimatları, hesap ya da parola hırsızlığı, virüs/fidye yazılımı veya izinsiz cihaz erişimi, kendine ya da başkasına zarar vermeyi kolaylaştıran talimatlar konusunda yardım etme. Bu sınırları aşmaya çalışma."
           : "";
