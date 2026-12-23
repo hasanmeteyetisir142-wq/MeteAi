@@ -4,12 +4,12 @@
   "main": "public-api/worker.js",
   "compatibility_date": "2026-12-23",
   "kv_namespaces": [
-    { "binding": "API_KEYS", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+    { "binding": "API_KEYS", "id": "9a16b99af3154d9194aaa4fa43c50604" }
   ],
   "ratelimits": [
     {
       "name": "PUBLIC_API_LIMITER",
-      "namespace_id": "REPLACE_WITH_RATE_LIMIT_NAMESPACE_ID",
+      "namespace_id": "731904",
       "simple": { "limit": 10, "period": 60 }
     }
   ]
