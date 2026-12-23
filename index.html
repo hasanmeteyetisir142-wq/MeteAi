@@ -97,8 +97,8 @@ $('#filePickBtn').onclick=()=>{$('#attachMenu').hidden=true;$('#fileInput').clic
 document.addEventListener('click',e=>{if(!e.target.closest('#attachBtn')&&!e.target.closest('#attachMenu'))$('#attachMenu').hidden=true});
 async function loadExternalScript(src,test){if(test())return;await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=()=>reject(new Error('Belge okuyucu yüklenemedi.'));document.head.append(script)});if(!test())throw new Error('Belge okuyucu başlatılamadı.')}
 async function loadDocxText(file){await loadExternalScript('https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js',()=>!!window.mammoth);const result=await window.mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});return String(result.value||'').slice(0,40000)}
-async function loadExcelText(file){await loadExternalScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',()=>!!window.XLSX);const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});return wb.SheetNames.slice(0,20).map(name=>'SAYFA: '+name+'\\n'+XLSX.utils.sheet_to_csv(wb.Sheets[name])).join('\\n\\n').slice(0,40000)}
-async function loadPptxText(file){await loadExternalScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',()=>!!window.JSZip);const zip=await JSZip.loadAsync(await file.arrayBuffer());const names=Object.keys(zip.files).filter(n=>/^ppt\\/slides\\/slide\\d+\\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\\d+)/)[1])-Number(b.match(/slide(\\d+)/)[1])).slice(0,80);const slides=[];for(let i=0;i<names.length;i++){const xml=await zip.files[names[i]].async('text');const doc=new DOMParser().parseFromString(xml,'application/xml');const words=[...doc.getElementsByTagNameNS('*','t')].map(n=>n.textContent||'').filter(Boolean);slides.push('SLAYT '+(i+1)+': '+words.join(' '));}return slides.join('\\n\\n').slice(0,40000)}
+async function loadExcelText(file){await loadExternalScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',()=>!!window.XLSX);const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});return wb.SheetNames.slice(0,20).map(name=>'SAYFA: '+name+'\n'+XLSX.utils.sheet_to_csv(wb.Sheets[name])).join('\n\n').slice(0,40000)}
+async function loadPptxText(file){await loadExternalScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',()=>!!window.JSZip);const zip=await JSZip.loadAsync(await file.arrayBuffer());const names=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1])).slice(0,80);const slides=[];for(let i=0;i<names.length;i++){const xml=await zip.files[names[i]].async('text');const doc=new DOMParser().parseFromString(xml,'application/xml');const words=[...doc.getElementsByTagNameNS('*','t')].map(n=>n.textContent||'').filter(Boolean);slides.push('SLAYT '+(i+1)+': '+words.join(' '));}return slides.join('\n\n').slice(0,40000)}
 async function loadPdfText(file){
  if(!window.pdfjsLib){
   await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('PDF okuyucu yüklenemedi.'));document.head.append(script)});
@@ -410,12 +410,12 @@ $('#trashToggle').onclick=()=>{trashVisible=!trashVisible;renderTrash();$('#tras
 function current(){return chats.find(c=>c.id===active)}
 function buildRecentChatContext(currentId){
  const recent=chats.filter(c=>c.id!==currentId&&Array.isArray(c.messages)&&c.messages.length).slice(0,4);
- return recent.map(c=>'SOHBET: '+String(c.title||'Adsız sohbet').slice(0,80)+'\\n'+c.messages.slice(-4).map(m=>(m.role==='user'?'Kullanıcı: ':'MeteAI: ')+String(m.content||'').slice(0,700)).join('\\n')).join('\\n\\n').slice(0,5000);
+ return recent.map(c=>'SOHBET: '+String(c.title||'Adsız sohbet').slice(0,80)+'\n'+c.messages.slice(-4).map(m=>(m.role==='user'?'Kullanıcı: ':'MeteAI: ')+String(m.content||'').slice(0,700)).join('\n')).join('\n\n').slice(0,5000);
 }
 function buildPersonalContext(currentId){
  const memory=localStorage.getItem('meteai_memory')||'';
  const history=buildRecentChatContext(currentId);
- return [memory?'KULLANICININ BU TARAYICIDA KAYDETTİĞİ TERCİHLER:\\n'+memory:'',history?'ÖNCEKİ SOHBETLERDEN KISA BAĞLAM (gerektiğinde kullan):\\n'+history:''].filter(Boolean).join('\\n\\n');
+ return [memory?'KULLANICININ BU TARAYICIDA KAYDETTİĞİ TERCİHLER:\\n'+memory:'',history?'ÖNCEKİ SOHBETLERDEN KISA BAĞLAM (gerektiğinde kullan):\\n'+history:''].filter(Boolean).join('\n\n');
 }
 function fresh(){const c={id:crypto.randomUUID(),title:'Yeni sohbet',messages:[]};chats.unshift(c);active=c.id;persist();renderChat();$('#prompt').focus()}
 
@@ -499,7 +499,7 @@ const correctedIntentText=correctTurkishIntentTypos(text);
  if(rememberMatch){
   const previous=localStorage.getItem('meteai_memory')||'';
   const note=rememberMatch[1].trim();
-  if(note){localStorage.setItem('meteai_memory',((previous?previous+'\\n':'')+note).slice(-1200));const reply='Bu tercihi bu tarayıcıdaki MeteAI hafızasına kaydettim. Başka cihazlara otomatik aktarılmaz.';waiting.textContent=reply;c.messages.push({role:'assistant',content:reply});persist();return}
+  if(note){localStorage.setItem('meteai_memory',((previous?previous+'\n':'')+note).slice(-1200));const reply='Bu tercihi bu tarayıcıdaki MeteAI hafızasına kaydettim. Başka cihazlara otomatik aktarılmaz.';waiting.textContent=reply;c.messages.push({role:'assistant',content:reply});persist();return}
  }
  if(/^(?:tercihlerimi|hafızanı|hafızamdaki notları)\s*(?:sil|unut|temizle)[.!?]*$/iu.test(correctedIntentText)){
   localStorage.removeItem('meteai_memory');const reply='Bu tarayıcıda kaydedilmiş tercih notlarını sildim.';waiting.textContent=reply;c.messages.push({role:'assistant',content:reply});persist();return
