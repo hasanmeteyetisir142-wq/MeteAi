@@ -849,9 +849,16 @@ if(imageAttachment && latestUserIndex>=0){
  ];
 }
 const savedMemory=await loadAccountMemory();
+let accountIdentity='';
+try{
+ const {data:{session:identitySession}}=await sb.auth.getSession();
+ const identityUser=identitySession?.user;
+ const identityName=String(identityUser?.user_metadata?.username||identityUser?.user_metadata?.full_name||identityUser?.user_metadata?.name||'').trim();
+ if(identityName)accountIdentity='HESAP PROFİLİNDEN DOĞRULANAN KULLANICI ADI: '+identityName+'. Bu bilgi mevcut oturumun hesap profilinden alınmıştır. Kullanıcı adını sorarsa bu adı doğal biçimde söyle; "adını bilmiyorum", "bu sohbette paylaşmadın" veya "başka kaynağa erişimim yok" deme. Kullanıcıya profil kullanıcı adını gerçek adıymış gibi sunma; bunun hesap kullanıcı adı olduğunu belirt.';
+}catch(error){console.warn('Hesap adı bağlamı alınamadı:',error?.message||error)}
 const latestUserText=String(fullUserText||requestMessages.filter(m=>m.role==='user').slice(-1)[0]?.content||'');
 const personalHistory=await retrieveRelevantPersonalHistory(latestUserText,active);
-const systemContent=SYSTEM_PROMPT+(localStorage.getItem("meteai_short_mode")==="1"?"\\n\\nKISA CEVAP MODU: Gereksiz açıklama yapma; doğrudan ve kısa yanıt ver.":"")+(savedMemory?"\\n\\nKULLANICININ AÇIKÇA KAYDETTİĞİ GENEL TERCİHLERİ (yalnızca yanıtları kişiselleştirmek için kullan; yeni bilgi uydurma): "+savedMemory:"")+(personalHistory?"\\n\\nBU KULLANICININ KENDİ ESKİ SOHBETLERİNDEN SORUYA UYGUN BULUNAN KISA BAĞLAM. Yalnızca ilgiliyse kullan; başka kişiye ait değildir; çelişki varsa güncel mesajı esas al; bulunmayan bilgiyi uydurma:\\n"+personalHistory:"");
+const systemContent=SYSTEM_PROMPT+(accountIdentity?"\\n\\n"+accountIdentity:"")+(localStorage.getItem("meteai_short_mode")==="1"?"\\n\\nKISA CEVAP MODU: Gereksiz açıklama yapma; doğrudan ve kısa yanıt ver.":"")+(savedMemory?"\\n\\nKULLANICININ AÇIKÇA KAYDETTİĞİ GENEL TERCİHLERİ (yalnızca yanıtları kişiselleştirmek için kullan; yeni bilgi uydurma): "+savedMemory:"")+(personalHistory?"\\n\\nBU KULLANICININ KENDİ ESKİ SOHBETLERİNDEN SORUYA UYGUN BULUNAN KISA BAĞLAM. Yalnızca ilgiliyse kullan; başka kişiye ait değildir; çelişki varsa güncel mesajı esas al; bulunmayan bilgiyi uydurma:\\n"+personalHistory:"");
 let completionMessages=[{role:"system",content:systemContent},...requestMessages];
 let answer="",finishReason="",data=null;
 const maxFileContinuationRounds=fileCreationRequest?3:0;
