@@ -43,6 +43,7 @@ const METEAI_SUPABASE_KEY='sb_publishable_1SnWJ0XNnY374CyeKldKvw_VMUCuYXg';
 const API='https://meteai-api.meteai.workers.dev/v1/chat/completions';
 const TEST_TOKEN_KEY='meteai_test_session';
 
+try {
 const sb=window.supabase?.createClient ? window.supabase.createClient(METEAI_SUPABASE_URL,METEAI_SUPABASE_KEY) : null;
 function requireSupabase(){if(sb)return true;alert('Hesap servisi şu anda yüklenemedi. Sayfayı yenileyip tekrar dene.');return false;}
 const accountModal=$('#accountModal'),feedbackModal=$('#feedbackModal');
@@ -111,6 +112,12 @@ $('#loadRecoveryQuestions').onclick=async()=>{notice('recoverNotice','Sorular y�
 $('#recoverForm').addEventListener('submit',async e=>{e.preventDefault();if(!recoveryQuestionCount)return;notice('recoverNotice','Cevaplar kontrol ediliyor…');try{const answers=Array.from({length:recoveryQuestionCount},(_,i)=>$('#recoverAnswer'+i).value);const data=await accountCall({action:'recover',username:$('#recoverUsername').value.trim(),answers,newPassword:$('#recoverNewPassword').value});notice('recoverNotice',data.message,'ok');$('#recoverForm').reset();$('#recoveryQuestions').innerHTML='';$('#recoverSubmit').hidden=true;$('#newPasswordField').hidden=true;recoveryQuestionCount=0}catch(err){notice('recoverNotice',err.message,'error')}});
 $('#feedbackForm').addEventListener('submit',async e=>{e.preventDefault();notice('feedbackNotice','Gönderiliyor…');try{const {data:{session}}=await sb.auth.getSession();const response=await fetch(METEAI_SUPABASE_URL+'/functions/v1/meteai-feedback',{method:'POST',headers:{'Content-Type':'application/json','apikey':METEAI_SUPABASE_KEY,...(session?.access_token?{Authorization:'Bearer '+session.access_token}:{})},body:JSON.stringify({name:$('#feedbackName').value.trim(),email:$('#feedbackEmail').value.trim(),message:$('#feedbackMessage').value.trim()})});const data=await response.json().catch(()=>({error:'Sunucudan geçersiz yanıt geldi.'}));if(!response.ok)throw new Error(data.error||'Gönderim başarısız.');notice('feedbackNotice',data.message,data.emailSent?'ok':'error');if(data.emailSent)$('#feedbackForm').reset()}catch(err){notice('feedbackNotice',err.message,'error')}});
 if(sb)sb.auth.onAuthStateChange(()=>updateAccountButton());updateAccountButton();
+} catch(accountInitError) {
+ console.error('[MeteAI] Hesap/geri bildirim başlangıç hatası; ana sohbet çalışmaya devam edecek:',accountInitError);
+ const accountButton=document.querySelector('#accountBtn');
+ if(accountButton) accountButton.title='Hesap servisi şu anda kullanılamıyor.';
+}
+
 
 function apiHeaders(){
   const headers={'Content-Type':'application/json'};
