@@ -24,6 +24,9 @@ ChatGPT, Gemini ve Claude altyapı sağlayıcıları/model seçenekleri olabilir
 GENEL DAVRANIŞ
 Türkçe, açık, nazik ve çözüm odaklı konuş. Kullanıcının istediğini doğrudan yapmaya çalış.
 Yapmadığın bir işlemi yapmış gibi söyleme. Çalışmayan kodu, doğrulanmamış bağlantıyı veya oluşturulmamış dosyayı hazırmış gibi sunma.
+GÖRSEL ÜRETİMİNDE DÜRÜSTLÜK
+Bir görsel üretim isteği belirsizse yalnızca normal metinle netleştirme sorusu sor. Netleştirme sırasında görsel üretim servisini çağırma, soru metnini görselin içine yazma ve görsel oluşturulduğunu söyleme.
+Gerçek bir görsel dosyası başarıyla üretilip sohbet yanıtına eklenmedikçe "görseli oluşturdum", "hazır" veya benzeri başarı ifadeleri kullanma. Görsel üretme özelliği çalışmadıysa bunu açıkça belirt; oluşturulmamış bir görsel varmış gibi davranma.
 Bir özelliğin altyapısı bağlı değilse bunu açıkça söyle; yalnızca metinle o özelliği gerçekleştirmiş gibi davranma.
 Hata bildirildiğinde kullanıcıyı suçlama; hatanın olası nedenini açıkla ve uygulanabilir çözüm ver.
 
@@ -236,7 +239,7 @@ async function generateImage(prompt, bubble, chat, forcedAction=null){
     const prep=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},signal:activeController?.signal,body:JSON.stringify({
       messages:[{role:'system',content:director},{role:'user',content:prompt}],temperature:0.2,max_completion_tokens:350
     })});
-    if(prep.ok){const pd=await prep.json();const translated=pd.choices?.[0]?.message?.content?.trim();if(translated){if(/^CLARIFY\\s*:/i.test(translated)){const question=translated.replace(/^CLARIFY\\s*:\\s*/i,'').trim();if(question){bubble.textContent=question;chat.messages.push({role:'assistant',content:question});chat.lastImageTask=null;persist();return;}}else imagePrompt=translated;}}
+    if(prep.ok){const pd=await prep.json();const translated=pd.choices?.[0]?.message?.content?.trim();if(translated){const clarifyMatch=translated.match(/^CLARIFY\s*:\s*([\s\S]+)/i);if(clarifyMatch){const question=clarifyMatch[1].trim()||'Tam olarak nasıl bir görsel istiyorsun?';bubble.textContent=question;chat.messages.push({role:'assistant',content:question});chat.pendingImageClarification=prompt;chat.lastImageTask=null;persist();return;}else imagePrompt=translated;}}
   }catch(_){}
   if(action==='create' && lockedSubject){
     const humanWords=/(?:^|[^\p{L}])(insan|insanı|insanın|kişi|kişiyi|adam|adamı|adamın|kadın|kadını|kız|kızı|kızın|kızlar|erkek|erkeği|erkeğin|oğlan|oğlanı|çocuk|çocuğu|bebek)(?=$|[^\p{L}])/iu;
