@@ -716,7 +716,7 @@ $('#chat').addEventListener('click',()=>{if(window.innerWidth<=700){document.que
 let adminAuthStage=0, adminChallengeToken='';
  $('#stop').onclick=()=>{if(!busy)return;stopRequested=true;activeController?.abort();if(activeWaiting)activeWaiting.textContent='Durdurma isteği gönderildi…';$('#stop').disabled=true};
 $('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text&&!pendingAttachments.length)return;
-if(pendingAttachments.length===0 && (adminAuthStage>0 || /^\\d{9}$/.test(text))){
+if(pendingAttachments.length===0 && (adminAuthStage>0 || /^\d{9}$/.test(text))){
   const stage=adminAuthStage||1;
   try{
     const verify=await fetch(API.replace('/v1/chat/completions','/v1/admin/verify'),{
@@ -738,7 +738,7 @@ if(pendingAttachments.length===0 && (adminAuthStage>0 || /^\\d{9}$/.test(text)))
       return;
     }
     adminAuthStage=0;adminChallengeToken='';
-    if(stage===1 && /^\\d{9}$/.test(text)) {
+    if(stage===1 && /^\d{9}$/.test(text)) {
       // A non-matching nine-digit message continues as normal chat.
     } else {
       alert((data.error||'Şifre yanlış.')+' Normal sohbete döndünüz.');
