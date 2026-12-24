@@ -1,0 +1,17 @@
+name: MeteAI quality checks
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run syntax and security smoke tests
+        run: node --test tests/meteai.test.mjs
