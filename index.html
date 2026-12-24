@@ -662,8 +662,10 @@ function renderAssistantText(container,raw){
    let frame=pre.nextElementSibling;
    if(!frame||!frame.classList.contains('sandbox-preview')){frame=document.createElement('iframe');frame.className='sandbox-preview';frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.style.cssText='display:block;width:100%;height:280px;margin:10px 0;border:1px solid #34496a;border-radius:10px;background:#fff';pre.after(frame)}
    const csp="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'\">";
-   const safeSource=source.replace(/<\\/script/gi,'<\\\\/script');
-   const documentHtml=language==='html'||language==='htm'?safeSource:'<!doctype html><html><head><meta charset="utf-8">'+csp+'</head><body><pre id="output"></pre><script>const out=document.getElementById("output");const old=console.log;console.log=(...v)=>{out.textContent+=v.map(x=>String(x)).join(" ")+"\\n";old(...v)};window.onerror=(m)=>{out.textContent+="Hata: "+m}</script><script>'+safeSource+'</script></body></html>';
+   const safeSource=source.split('<\\/script').join('<\\\\/script');
+   const documentHtml=(language==='html'||language==='htm')
+    ? (/<head[^>]*>/i.test(safeSource)?safeSource.replace(/<head([^>]*)>/i,'<head$1>'+csp):'<!doctype html><html><head>'+csp+'</head><body>'+safeSource+'</body></html>')
+    : '<!doctype html><html><head><meta charset="utf-8">'+csp+'</head><body><pre id="output"></pre><script>const out=document.getElementById("output");const old=console.log;console.log=(...v)=>{out.textContent+=v.map(x=>String(x)).join(" ")+"\\n";old(...v)};window.onerror=(m)=>{out.textContent+="Hata: "+m}<\\/script><script>'+safeSource+'<\\/script></body></html>';
    frame.srcdoc=documentHtml;
   };pre.append(run);
  }
