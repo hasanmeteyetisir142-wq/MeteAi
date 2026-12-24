@@ -11,7 +11,7 @@ const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const worker = fs.readFileSync(path.join(root, "meteai.js"), "utf8");
 
 test("frontend inline JavaScript parses", () => {
-  const marker = "<script>\\nconst METEAI_SUPABASE_URL";
+  const marker = "<script>\nconst METEAI_SUPABASE_URL";
   const start = html.indexOf(marker);
   const end = html.lastIndexOf("</script>");
   assert.notEqual(start, -1, "main frontend script exists");
@@ -29,19 +29,19 @@ test("Cloudflare Worker is valid ES module JavaScript", () => {
 });
 
 test("image success requires a real decodable image", () => {
-  assert.match(html, /blob\\.type\\.startsWith\\('image\\/'\\)/);
-  assert.match(html, /img\\.naturalWidth/);
+  assert.match(html, /blob\.type\.startsWith\('image\/'\)/);
+  assert.match(html, /img\.naturalWidth/);
   assert.match(html, /Görsel dosyası boş veya bozuk geldi/);
 });
 
 test("code preview is isolated and blocks network access", () => {
-  assert.match(html, /setAttribute\\('sandbox','allow-scripts'\\)/);
+  assert.match(html, /setAttribute\('sandbox','allow-scripts'\)/);
   assert.match(html, /connect-src 'none'/);
   assert.doesNotMatch(html, /sandbox[^>]*allow-same-origin/);
 });
 
 test("worker exposes linked web-search results and provider fallback", () => {
-  assert.match(worker, /html\\.duckduckgo\\.com\\/html/);
+  assert.match(worker, /html\.duckduckgo\.com\/html/);
   assert.match(worker, /citations:/);
   assert.match(worker, /Cloudflare Workers AI/);
   assert.match(worker, /pollinationsImage/);
