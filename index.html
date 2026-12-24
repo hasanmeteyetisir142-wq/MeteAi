@@ -664,7 +664,7 @@ function renderAssistantText(container,raw){
    const csp="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'\">";
    const safeSource=source.split('<'+'/'+'script').join('<'+'\\'+'/'+'script');
    const documentHtml=(language==='html'||language==='htm')
-    ? (/<head[^>]*>/i.test(safeSource)?safeSource.replace(/<head([^>]*)>/i,'<head$1>'+csp):'<!doctype html><html><head>'+csp+'</head><body>'+safeSource+'</body></html>')
+    ? (/<head[^>]*>/i.test(source)?source.replace(/<head([^>]*)>/i,'<head$1>'+csp):'<!doctype html><html><head>'+csp+'</head><body>'+source+'</body></html>')
     : '<!doctype html><html><head><meta charset="utf-8">'+csp+'</head><body><pre id="output"></pre><script>const out=document.getElementById("output");const old=console.log;console.log=(...v)=>{out.textContent+=v.map(x=>String(x)).join(" ")+"\\n";old(...v)};window.onerror=(m)=>{out.textContent+="Hata: "+m}<\\/script><script>'+safeSource+'<\\/script></body></html>';
    frame.srcdoc=documentHtml;
   };pre.append(run);
