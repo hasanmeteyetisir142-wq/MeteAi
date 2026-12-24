@@ -167,13 +167,13 @@ export default {
     ];
     const encoder = new TextEncoder();
     const toBase64Url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
-      .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     const fromBase64Url = value => {
       const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
       return Uint8Array.from(atob(padded), ch => ch.charCodeAt(0));
     };
     async function signTestPayload(payload) {
-      const key = await crypto.subtle.importKey("raw", encoder.encode(adminSecrets.join("\\u0000")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const key = await crypto.subtle.importKey("raw", encoder.encode(adminSecrets.join("\u0000")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
       return toBase64Url(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
     }
     async function readSignedPayload(token) {
