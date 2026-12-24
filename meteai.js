@@ -530,9 +530,47 @@ export default {
           if (![400, 404, 429, 500, 502, 503].includes(upstream.status)) break;
         }
 
+        // Groq kotası veya servis hatası verirse Cloudflare Workers AI'yi dene.
+        // Görsel isteklerinde metin modeline düşme; görseli görmüş gibi davranma.
+        if (!containsImage && env.AI) {
+          try {
+            const fallback = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
+              messages,
+              max_tokens: 1200,
+              temperature: 0.7
+            });
+            const fallbackText = typeof fallback?.response === "string"
+              ? fallback.response
+              : typeof fallback?.result?.response === "string"
+                ? fallback.result.response
+                : "";
+            if (fallbackText.trim()) {
+              return json({
+                id: "meteai-cloudflare-" + Date.now(),
+                object: "chat.completion",
+                model: "meteai-cloudflare-fallback",
+                choices: [{
+                  index: 0,
+                  message: { role: "assistant", content: fallbackText },
+                  finish_reason: "stop"
+                }],
+                provider: "Cloudflare Workers AI",
+                fallback: true
+              }, 200);
+            }
+            attempts.push({ model: "@cf/google/gemma-4-26b-a4b-it", status: 502, detail: "Cloudflare Workers AI boş yanıt döndürdü." });
+          } catch (fallbackError) {
+            attempts.push({
+              model: "@cf/google/gemma-4-26b-a4b-it",
+              status: 502,
+              detail: String(fallbackError?.message || fallbackError).slice(0, 800)
+            });
+          }
+        }
+
         return json({
           error: {
-            message: "Groq modellerinin tamamı başarısız oldu.",
+            message: "Groq modelleri ve Cloudflare yedek modeli başarısız oldu.",
             attempts
           }
         }, finalStatus);
