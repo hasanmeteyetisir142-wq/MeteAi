@@ -655,7 +655,19 @@ function renderAssistantText(container,raw){
  container.innerHTML='';
  const lines=String(raw||'').split('\n');let inCode=false,codeLines=[],codeLanguage='';
  const addCopyButton=(parent,value)=>{const btn=document.createElement('button');btn.type='button';btn.className='copy-btn';btn.textContent='⧉ Kopyala';btn.onclick=async()=>{try{await navigator.clipboard.writeText(value);btn.textContent='✓ Kopyalandı';setTimeout(()=>btn.textContent='⧉ Kopyala',1400)}catch(_){btn.textContent='Kopyalanamadı'}};parent.append(btn)};
- const flushCode=()=>{const source=codeLines.join('\n');const language=codeLanguage.toLowerCase();const pre=document.createElement('pre');pre.className='answer-code';const code=document.createElement('code');code.textContent=source;pre.append(code);addCopyButton(pre,source);const download=document.createElement('button');download.type='button';download.className='copy-btn';download.style.right='82px';download.textContent='⬇ İndir';download.onclick=async()=>{if(language==='json'){try{await loadExternalScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',()=>!!window.XLSX);const rows=JSON.parse(source);if(!Array.isArray(rows)||!rows.length||!rows.every(row=>Array.isArray(row)))throw new Error('Excel verisi geçersiz.');const wb=window.XLSX.utils.book_new();const ws=window.XLSX.utils.aoa_to_sheet(rows);window.XLSX.utils.book_append_sheet(wb,ws,'Sayilar');window.XLSX.writeFile(wb,'Sayilar-1-100.xlsx');}catch(err){alert('Excel dosyası oluşturulamadı: '+(err.message||err));}return;}const extensions={html:'html',htm:'html',css:'css',js:'js',javascript:'js',jsx:'jsx',ts:'ts',tsx:'tsx',py:'py',python:'py',json:'json',xml:'xml',sql:'sql',java:'java',cpp:'cpp',c:'c',cs:'cs',php:'php',yaml:'yml',yml:'yml',sh:'sh',bash:'sh',md:'md',markdown:'md'};const ext=extensions[language]||'txt';const blob=new Blob([source],{type:ext==='html'?'text/html;charset=utf-8':'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='meteai-dosya.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};pre.append(download);container.append(pre);codeLines=[];codeLanguage=''};
+ const flushCode=()=>{const source=codeLines.join('\n');const language=codeLanguage.toLowerCase();const pre=document.createElement('pre');pre.className='answer-code';const code=document.createElement('code');code.textContent=source;pre.append(code);addCopyButton(pre,source);const download=document.createElement('button');download.type='button';download.className='copy-btn';download.style.right='82px';download.textContent='⬇ İndir';download.onclick=async()=>{if(language==='json'){try{await loadExternalScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',()=>!!window.XLSX);const rows=JSON.parse(source);if(!Array.isArray(rows)||!rows.length||!rows.every(row=>Array.isArray(row)))throw new Error('Excel verisi geçersiz.');const wb=window.XLSX.utils.book_new();const ws=window.XLSX.utils.aoa_to_sheet(rows);window.XLSX.utils.book_append_sheet(wb,ws,'Sayilar');window.XLSX.writeFile(wb,'Sayilar-1-100.xlsx');}catch(err){alert('Excel dosyası oluşturulamadı: '+(err.message||err));}return;}const extensions={html:'html',htm:'html',css:'css',js:'js',javascript:'js',jsx:'jsx',ts:'ts',tsx:'tsx',py:'py',python:'py',json:'json',xml:'xml',sql:'sql',java:'java',cpp:'cpp',c:'c',cs:'cs',php:'php',yaml:'yml',yml:'yml',sh:'sh',bash:'sh',md:'md',markdown:'md'};const ext=extensions[language]||'txt';const blob=new Blob([source],{type:ext==='html'?'text/html;charset=utf-8':'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='meteai-dosya.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};pre.append(download);
+ if(['html','htm','js','javascript'].includes(language)){
+  const run=document.createElement('button');run.type='button';run.className='copy-btn';run.style.right='160px';run.textContent='▶ Güvenli çalıştır';
+  run.onclick=()=>{
+   let frame=pre.nextElementSibling;
+   if(!frame||!frame.classList.contains('sandbox-preview')){frame=document.createElement('iframe');frame.className='sandbox-preview';frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.style.cssText='display:block;width:100%;height:280px;margin:10px 0;border:1px solid #34496a;border-radius:10px;background:#fff';pre.after(frame)}
+   const csp="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'\">";
+   const safeSource=source.replace(/<\\/script/gi,'<\\\\/script');
+   const documentHtml=language==='html'||language==='htm'?safeSource:'<!doctype html><html><head><meta charset="utf-8">'+csp+'</head><body><pre id="output"></pre><script>const out=document.getElementById("output");const old=console.log;console.log=(...v)=>{out.textContent+=v.map(x=>String(x)).join(" ")+"\\n";old(...v)};window.onerror=(m)=>{out.textContent+="Hata: "+m}</script><script>'+safeSource+'</script></body></html>';
+   frame.srcdoc=documentHtml;
+  };pre.append(run);
+ }
+ container.append(pre);codeLines=[];codeLanguage=''};
  for(const line of lines){
   if(/^\s*```/.test(line)){if(inCode){flushCode();inCode=false}else{inCode=true;codeLines=[];codeLanguage=line.trim().slice(3).trim().split(/\s+/)[0]||''}continue}
   if(inCode){codeLines.push(line);continue}
@@ -677,6 +689,16 @@ function add(role,content,messageIndex){
  const addAction=(label,title,onClick,extra='')=>{const btn=document.createElement('button');btn.type='button';btn.className='msg-action '+extra;btn.textContent=label;btn.title=title;btn.onclick=onClick;actions.append(btn);return btn};
  const copy=addAction('⧉ Kopyala','Mesajı kopyala',async()=>{try{const liveText=b.innerText||b.textContent||content;await navigator.clipboard.writeText(liveText.trim());copy.textContent='✓ Kopyalandı';setTimeout(()=>copy.textContent='⧉ Kopyala',1400)}catch(_){copy.textContent='Kopyalanamadı'}});
  if(role==='assistant')addAction('🔊 Sesli oku','Yanıtı seslendir',()=>{if(!('speechSynthesis' in window)){alert('Bu tarayıcı sesli okumayı desteklemiyor.');return}const spoken=b.cloneNode(true);spoken.querySelectorAll('button,a').forEach(x=>x.remove());const liveText=(spoken.innerText||spoken.textContent||'').trim();if(!liveText||/^MeteAI düşünüyor/.test(liveText)){alert('Yanıt hazır olduğunda sesli okuyabilirim.');return}speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(liveText);utterance.lang='tr-TR';speechSynthesis.speak(utterance)});
+ if(role==='assistant'){
+  addAction('👍','Bu yanıt faydalı',()=>{const c=current();if(c){c.lastFeedback='positive';persist()}});
+  addAction('✎ Düzelt','Yanlışı düzelt ve izin verirsen gelecekte kullan',async()=>{
+    const correction=prompt('MeteAI nerede hata yaptı? Doğru bilgiyi veya tercih ettiğin yanıtı yaz:');
+    if(!correction||!correction.trim())return;
+    if(!confirm('Bu düzeltme, sonraki sohbetlerde kullanılmak üzere kişisel hafızana kaydedilsin mi?'))return;
+    try{const old=await loadAccountMemory();const entry='Kullanıcının onayladığı düzeltme: '+correction.trim().slice(0,400);await saveAccountMemory((old+'\\n'+entry).trim().slice(-1200));alert('Düzeltme izinli hafızaya eklendi.');}
+    catch(error){alert('Düzeltme kaydedilemedi: '+(error.message||'bilinmeyen hata'))}
+  });
+ }
  if(role==='user'&&Number.isInteger(messageIndex)){
   addAction('✎ Düzenle','Bu mesajı düzelt ve yeniden gönder',()=>{if(busy)return;const c=current();const original=c&&c.messages[messageIndex];if(!original)return;let clean=String(original.content||'');const marker1=clean.indexOf('\\n\\n[Eklenen dosya:');const marker2=clean.indexOf('\\n\\n[Kullanıcı bir görsel dosyası ekledi:');let cut=marker1<0?clean.length:marker1;if(marker2>=0&&marker2<cut)cut=marker2;$('#prompt').value=clean.slice(0,cut);c.messages=c.messages.slice(0,messageIndex);persist();renderChat();$('#prompt').focus();$('#prompt').setSelectionRange($('#prompt').value.length,$('#prompt').value.length)});
  }
@@ -902,6 +924,41 @@ $('#voiceBtn').onclick=()=>{
  recognition.onerror=()=>alert('Ses tanınamadı. Mikrofon iznini kontrol et.');
  recognition.onend=()=>$('#voiceBtn').textContent='🎙';recognition.start();
 };
+// İki yönlü sesli sohbet: konuşmayı yazıya çevirir, MeteAI yanıtını seslendirir ve yeniden dinlemeye geçer.
+let voiceConversationActive=false,voiceRecognition=null,voiceRestartTimer=null,voiceLastSpoken='';
+function stopVoiceConversation(){voiceConversationActive=false;clearTimeout(voiceRestartTimer);try{voiceRecognition?.stop()}catch(_){};if('speechSynthesis'in window)speechSynthesis.cancel();$('#voiceBtn').textContent='🎙 Sesli sohbet'}
+function startVoiceRecognition(){
+ if(!voiceConversationActive||busy||voiceSpeaking)return;
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Recognition){alert('Karşılıklı sesli sohbet için Chrome veya Edge mikrofon desteği gerekli.');stopVoiceConversation();return}
+ try{
+  voiceRecognition=new Recognition();voiceRecognition.lang='tr-TR';voiceRecognition.interimResults=false;voiceRecognition.continuous=false;
+  voiceRecognition.onresult=e=>{const spoken=e.results?.[0]?.[0]?.transcript?.trim();if(!spoken)return;$('#prompt').value=spoken;$('#form').requestSubmit()};
+  voiceRecognition.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted')console.warn('Ses tanıma:',e.error)};
+  voiceRecognition.onend=()=>{if(voiceConversationActive&&!voiceSpeaking)voiceRestartTimer=setTimeout(startVoiceRecognition,700)};
+  voiceRecognition.start();$('#voiceBtn').textContent='⏹ Dinleniyor…';
+ }catch(_){voiceRestartTimer=setTimeout(startVoiceRecognition,1200)}
+}
+let voiceSpeaking=false;
+$('#voiceBtn').onclick=()=>{
+ if(voiceConversationActive){stopVoiceConversation();return}
+ if(!('speechSynthesis'in window)||( !(window.SpeechRecognition||window.webkitSpeechRecognition))){alert('Karşılıklı sesli sohbet için konuşma tanıma ve seslendirme destekleyen güncel Chrome/Edge kullan.');return}
+ voiceConversationActive=true;startVoiceRecognition();
+};
+const voiceObserver=new MutationObserver(()=>{
+ if(!voiceConversationActive)return;
+ const bubbles=[...document.querySelectorAll('#messages .msg.assistant .bubble')];
+ const last=bubbles[bubbles.length-1];if(!last)return;
+ const text=(last.innerText||last.textContent||'').replace(/⧉ Kopyala|🔊 Sesli oku|👍|✎ Düzelt|⬇ Görseli indir/g,'').trim();
+ if(!text||/^MeteAI düşünüyor/.test(text)||text===voiceLastSpoken)return;
+ if(text.length<8)return;
+ voiceLastSpoken=text;try{voiceRecognition?.stop()}catch(_){}
+ speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(text.slice(0,5000));utterance.lang='tr-TR';utterance.onstart=()=>{voiceSpeaking=true;$('#voiceBtn').textContent='🔊 Konuşuyorum…'};
+ utterance.onend=()=>{voiceSpeaking=false;if(voiceConversationActive){$('#voiceBtn').textContent='🎙 Dinleniyor…';voiceRestartTimer=setTimeout(startVoiceRecognition,500)}};
+ utterance.onerror=()=>{voiceSpeaking=false;if(voiceConversationActive)voiceRestartTimer=setTimeout(startVoiceRecognition,800)};
+ speechSynthesis.speak(utterance);
+});
+voiceObserver.observe($('#messages'),{subtree:true,childList:true,characterData:true});
 $('#exportBtn').onclick=()=>{
  const c=current();if(!c){alert('İndirilecek sohbet yok.');return}
  const content=c.messages.map(m=>(m.role==='user'?'Kullanıcı':'MeteAI')+':\n'+(m.content||'')).join('\n\n---\n\n');
