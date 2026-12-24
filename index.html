@@ -713,25 +713,41 @@ function newChat(){fresh();if(window.innerWidth<=700){$('#side').classList.remov
 $('#newChat').onclick=newChat;
 $('#mobileNew').onclick=()=>{const side=document.querySelector('.side');const open=side.classList.toggle('mobile-open');$('#mobileNew').setAttribute('aria-expanded',String(open))};
 $('#chat').addEventListener('click',()=>{if(window.innerWidth<=700){document.querySelector('.side').classList.remove('mobile-open');$('#mobileNew').setAttribute('aria-expanded','false')}});
-$('#stop').onclick=()=>{if(!busy)return;stopRequested=true;activeController?.abort();if(activeWaiting)activeWaiting.textContent='Durdurma isteği gönderildi…';$('#stop').disabled=true};
+let adminAuthStage=0, adminChallengeToken='';
+ $('#stop').onclick=()=>{if(!busy)return;stopRequested=true;activeController?.abort();if(activeWaiting)activeWaiting.textContent='Durdurma isteği gönderildi…';$('#stop').disabled=true};
 $('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text&&!pendingAttachments.length)return;
-if(/^\d{9}$/.test(text)&&pendingAttachments.length===0){
+if(pendingAttachments.length===0 && (adminAuthStage>0 || /^\\d{9}$/.test(text))){
+  const stage=adminAuthStage||1;
   try{
-    const activation=await fetch(API.replace('/v1/chat/completions','/v1/test-mode/activate'),{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:text}),cache:'no-store'
+    const verify=await fetch(API.replace('/v1/chat/completions','/v1/admin/verify'),{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({stage,password:text,challenge_token:adminChallengeToken}),cache:'no-store'
     });
-    const activationData=await activation.json().catch(()=>({}));
-    if(activation.ok&&activationData.token){
-      try{sessionStorage.setItem(TEST_TOKEN_KEY,activationData.token);}catch(_){}
-      $('#prompt').value='';
+    const data=await verify.json().catch(()=>({}));
+    $('#prompt').value='';
+    if(verify.ok&&data.success){
+      if(data.token){
+        try{sessionStorage.setItem(TEST_TOKEN_KEY,data.token);}catch(_){}
+        adminAuthStage=0;adminChallengeToken='';
+        alert('Üç aşamalı doğrulama tamamlandı. Yönetici modu 1 saat boyunca açık.');
+      }else{
+        adminAuthStage=data.next_stage;
+        adminChallengeToken=data.challenge_token;
+        alert(adminAuthStage+'. şifreyi girin.');
+      }
       return;
     }
-    $('#prompt').value='';
-    alert(activationData.error||'Gizli test modu etkinleştirilemedi. Worker ayarlarını kontrol et.');
-    return;
+    adminAuthStage=0;adminChallengeToken='';
+    if(stage===1 && /^\\d{9}$/.test(text)) {
+      // A non-matching nine-digit message continues as normal chat.
+    } else {
+      alert((data.error||'Şifre yanlış.')+' Normal sohbete döndünüz.');
+      return;
+    }
   }catch(_){
+    adminAuthStage=0;adminChallengeToken='';
     $('#prompt').value='';
-    alert('Gizli test modu sunucusuna ulaşılamadı. Worker dağıtımını kontrol et.');
+    alert('Doğrulama sunucusuna ulaşılamadı. Normal sohbete döndünüz.');
     return;
   }
 }const submittedAttachments=pendingAttachments;pendingAttachments=[];renderAttachments();if(!active)fresh();const c=current();const attachmentSummary=submittedAttachments.map(a=>a.name).join(', ');const userLabel=text||(attachmentSummary?'Dosya ekledi: '+attachmentSummary:'');
