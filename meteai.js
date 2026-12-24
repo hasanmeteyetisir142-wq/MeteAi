@@ -298,13 +298,13 @@ export default {
         });
         if (!upstream.ok) return json({ error: "Web arama servisi yanıt vermedi (HTTP " + upstream.status + ")." }, 502);
         const page = await upstream.text();
-        const clean = value => String(value || "").replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
-          .replace(/<style[\\s\\S]*?<\\/style>/gi, " ").replace(/<[^>]+>/g, " ")
+        const clean = value => String(value || "").replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ")
           .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
-          .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-          .replace(/\\s+/g, " ").trim();
+          .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+          .replace(/\s+/g, " ").trim();
         const results = [];
-        const anchors = [...page.matchAll(/<a\\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>/gi)];
+        const anchors = [...page.matchAll(/<a\\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)];
         for (const match of anchors) {
           const tag = match[0].slice(0, match[0].indexOf(">") + 1);
           const href = tag.match(/href=["']([^"']+)["']/i)?.[1] || "";
@@ -315,9 +315,9 @@ export default {
             const redirected = parsed.searchParams.get("uddg");
             target = redirected ? decodeURIComponent(redirected) : parsed.href;
           } catch (_) {}
-          if (!/^https?:\\/\\//i.test(target) || !title || results.some(x => x.url === target)) continue;
+          if (!/^https?:\/\//i.test(target) || !title || results.some(x => x.url === target)) continue;
           const after = page.slice(match.index + match[0].length, match.index + match[0].length + 2200);
-          const snippetMatch = after.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+          const snippetMatch = after.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i);
           results.push({ title, text: clean(snippetMatch?.[1] || title), url: target });
           if (results.length >= 8) break;
         }
