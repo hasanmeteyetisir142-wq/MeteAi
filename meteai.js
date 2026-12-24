@@ -160,7 +160,11 @@ export default {
     }
     
 
-    const testSecret = String(env.METEAI_OVERRIDE_PASSWORD || "");
+    const adminSecrets = [
+      String(env.METEAI_OVERRIDE_PASSWORD || ""),
+      String(env.METEAI_ADMIN_PASSWORD_2 || ""),
+      String(env.METEAI_ADMIN_PASSWORD_3 || "")
+    ];
     const encoder = new TextEncoder();
     const toBase64Url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
       .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
@@ -169,37 +173,53 @@ export default {
       return Uint8Array.from(atob(padded), ch => ch.charCodeAt(0));
     };
     async function signTestPayload(payload) {
-      const key = await crypto.subtle.importKey("raw", encoder.encode(testSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const key = await crypto.subtle.importKey("raw", encoder.encode(adminSecrets.join("\\u0000")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
       return toBase64Url(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
     }
-    async function validTestToken(token) {
-      if (!testSecret || typeof token !== "string") return false;
+    async function readSignedPayload(token) {
+      if (adminSecrets.some(secret => !secret) || typeof token !== "string") return null;
       const parts = token.split(".");
-      if (parts.length !== 2) return false;
+      if (parts.length !== 2) return null;
       try {
         const expected = await signTestPayload(parts[0]);
-        if (expected !== parts[1]) return false;
+        if (expected !== parts[1]) return null;
         const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[0])));
-        return payload.exp > Math.floor(Date.now() / 1000) && payload.iss === "meteai";
-      } catch (_) { return false; }
+        return payload.exp > Math.floor(Date.now() / 1000) && payload.iss === "meteai" ? payload : null;
+      } catch (_) { return null; }
+    }
+    async function validTestToken(token) {
+      const payload = await readSignedPayload(token);
+      return Boolean(payload && payload.purpose === "admin");
+    }
+    async function makeSignedToken(payload) {
+      const encoded = toBase64Url(encoder.encode(JSON.stringify(payload)));
+      return encoded + "." + await signTestPayload(encoded);
     }
 
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-    if (url.pathname === "/v1/test-mode/activate") {
+    if (url.pathname === "/v1/admin/verify") {
       try {
-        if (!testSecret) return json({ error: "Gizli test modu henüz yapılandırılmamış." }, 503);
+        if (adminSecrets.some(secret => !secret)) return json({ error: "Üç aşamalı yönetici doğrulaması henüz yapılandırılmamış." }, 503);
         const body = await request.json();
+        const stage = Number(body.stage);
         const supplied = String(body.password || "");
-        if (supplied.length > 128 || supplied !== testSecret) return json({ error: "Doğrulama başarısız." }, 401);
-        const payload = toBase64Url(encoder.encode(JSON.stringify({
-          iss: "meteai",
-          exp: Math.floor(Date.now() / 1000) + 3600
-        })));
-        const signature = await signTestPayload(payload);
-        return json({ token: payload + "." + signature, expires_in: 3600 }, 200);
+        if (![1, 2, 3].includes(stage) || supplied.length > 128) return json({ error: "Doğrulama başarısız." }, 401);
+        if (stage === 1) {
+          if (supplied !== adminSecrets[0]) return json({ error: "İlk şifre yanlış." }, 401);
+        } else {
+          const prior = await readSignedPayload(body.challenge_token || "");
+          if (!prior || prior.purpose !== "admin-challenge" || prior.stage !== stage - 1) return json({ error: "Doğrulama oturumu geçersiz. Baştan deneyin." }, 401);
+          if (supplied !== adminSecrets[stage - 1]) return json({ error: "Şifre yanlış." }, 401);
+        }
+        if (stage === 3) {
+          const token = await makeSignedToken({ iss: "meteai", purpose: "admin", exp: Math.floor(Date.now() / 1000) + 3600 });
+          return json({ success: true, token, expires_in: 3600 }, 200);
+        }
+        const challenge_token = await makeSignedToken({ iss: "meteai", purpose: "admin-challenge", stage, exp: Math.floor(Date.now() / 1000) + 300 });
+        return json({ success: true, next_stage: stage + 1, challenge_token }, 200);
       } catch (_) {
-        return json({ error: "Test modu etkinleştirilemedi." }, 400);
+        return json({ error: "Yönetici doğrulaması tamamlanamadı." }, 400);
       }
     }
 
