@@ -206,7 +206,7 @@ export default {
     // Rate limiting disabled: continue serving API requests without RATE_LIMITER.
 
         if (url.pathname === "/v1/images/generations") {
-      if (!env.AI) return json({ error: "Cloudflare Workers AI binding (AI) ayarlanmamış." }, 503);
+      if (!env.AI) { try { const fallback = await pollinationsImage(String((await request.clone().json()).prompt || "").trim()); return fallback; } catch (error) { return json({ error: "Cloudflare AI ve ücretsiz görsel yedeği kullanılamıyor: " + (error?.message || "bilinmeyen hata") }, 503); } }
       try {
         const body = await request.json();
         const prompt = String(body.prompt || "").trim();
@@ -292,26 +292,41 @@ export default {
         const body = await request.json();
         const query = String(body.query || "").trim().slice(0, 240);
         if (!query) return json({ error: "Aranacak ifade gerekli." }, 400);
-        const upstream = await fetch("https://api.duckduckgo.com/?q=" + encodeURIComponent(query) + "&format=json&no_html=1&skip_disambig=1", {
-          headers: { "Accept": "application/json", "User-Agent": "MeteAI/1.0" },
-          signal: AbortSignal.timeout(12000)
+        const upstream = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), {
+          headers: { "Accept": "text/html", "User-Agent": "Mozilla/5.0 (compatible; MeteAI/1.0; +https://meteai.vercel.app)" },
+          signal: AbortSignal.timeout(18000)
         });
-        if (!upstream.ok) return json({ error: "Arama servisi yanıt vermedi (HTTP " + upstream.status + ")." }, 502);
-        const data = await upstream.json();
+        if (!upstream.ok) return json({ error: "Web arama servisi yanıt vermedi (HTTP " + upstream.status + ")." }, 502);
+        const page = await upstream.text();
+        const clean = value => String(value || "").replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
+          .replace(/<style[\\s\\S]*?<\\/style>/gi, " ").replace(/<[^>]+>/g, " ")
+          .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
+          .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+          .replace(/\\s+/g, " ").trim();
         const results = [];
-        if (data.AbstractText) results.push({ title: data.Heading || query, text: data.AbstractText, url: data.AbstractURL || "" });
-        const collect = items => {
-          for (const item of (items || [])) {
-            if (item.Topics) collect(item.Topics);
-            else if (item.Text) {
-              const match = String(item.Text).match(/^(.*) - (https?:.*)$/);
-              results.push({ title: match?.[1] || String(item.Text).slice(0, 100), text: String(item.Text), url: item.FirstURL || match?.[2] || "" });
-            }
-            if (results.length >= 6) break;
-          }
-        };
-        collect(data.RelatedTopics);
-        return json({ query, provider: "DuckDuckGo Instant Answer", results: results.slice(0, 6), note: results.length ? "" : "Bu sorgu için anlık özet bulunamadı. Daha farklı anahtar kelimelerle dene." });
+        const anchors = [...page.matchAll(/<a\\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>/gi)];
+        for (const match of anchors) {
+          const tag = match[0].slice(0, match[0].indexOf(">") + 1);
+          const href = tag.match(/href=["']([^"']+)["']/i)?.[1] || "";
+          const title = clean(match[1]);
+          let target = href;
+          try {
+            const parsed = new URL(href, "https://duckduckgo.com");
+            const redirected = parsed.searchParams.get("uddg");
+            target = redirected ? decodeURIComponent(redirected) : parsed.href;
+          } catch (_) {}
+          if (!/^https?:\\/\\//i.test(target) || !title || results.some(x => x.url === target)) continue;
+          const after = page.slice(match.index + match[0].length, match.index + match[0].length + 2200);
+          const snippetMatch = after.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+          results.push({ title, text: clean(snippetMatch?.[1] || title), url: target });
+          if (results.length >= 8) break;
+        }
+        return json({
+          query, provider: "DuckDuckGo Web Search",
+          results,
+          citations: results.map((item, index) => ({ id: index + 1, title: item.title, url: item.url })),
+          note: results.length ? "Sonuçlar web aramasından alınmıştır. Yanıt içindeki güncel iddiaları bu bağlantılardan doğrula." : "Arama sonuçları alınamadı; farklı anahtar kelimelerle tekrar dene."
+        });
       } catch (error) {
         return json({ error: error?.message || "İnternet araması başarısız." }, 502);
       }
