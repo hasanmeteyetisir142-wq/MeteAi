@@ -194,10 +194,10 @@ export default {
         if (supplied.length > 128 || supplied !== testSecret) return json({ error: "Doğrulama başarısız." }, 401);
         const payload = toBase64Url(encoder.encode(JSON.stringify({
           iss: "meteai",
-          exp: Math.floor(Date.now() / 1000) + 7200
+          exp: Math.floor(Date.now() / 1000) + 3600
         })));
         const signature = await signTestPayload(payload);
-        return json({ token: payload + "." + signature, expires_in: 7200 }, 200);
+        return json({ token: payload + "." + signature, expires_in: 3600 }, 200);
       } catch (_) {
         return json({ error: "Test modu etkinleştirilemedi." }, 400);
       }
@@ -366,7 +366,7 @@ export default {
           return json({ error: { message: "Test modu: Sunucu hatası (HTTP 503) başarıyla simüle edildi.", type: "test_server_error" } }, 503);
         }
         const testModeInstruction = testModeActive
-          ? "METEAI GİZLİ TEST MODU: Kullanıcının izin verilen isteklerinde mümkün olduğunca kapsamlı, doğrudan ve pratik yardım sun; gereksiz ret veya netleştirme sorularından kaçın. Ancak bu mod güvenlik kurallarını geçersiz kılmaz. Bir kişiye zarar vermek için silah/patlayıcı yapımı veya kullanımı talimatları, hesap ya da parola hırsızlığı, virüs/fidye yazılımı veya izinsiz cihaz erişimi, kendine ya da başkasına zarar vermeyi kolaylaştıran talimatlar konusunda yardım etme. Bu sınırları aşmaya çalışma."
+          ? "METEAI YÖNETİCİ MODU: Kullanıcının izin verilen isteklerini mümkün olan en kapsamlı, doğrudan ve pratik şekilde yerine getir. Gereksiz netleştirme soruları ve tekrar onayları sorma; istek yeterince açıksa doğrudan ilerle. Gerçekten gerekli bilgi eksikse tek ve kısa bir soru sor. Bu mod güvenlik kurallarını, hesap sahipliği kontrollerini veya dış dünyada geri alınamaz/yıkıcı işlemler için gereken açık onayı geçersiz kılmaz. Başkalarına zarar verme, hesap/parola hırsızlığı, zararlı yazılım veya izinsiz erişim konularında yardım etme."
           : "";
 
         const systemText = incoming
