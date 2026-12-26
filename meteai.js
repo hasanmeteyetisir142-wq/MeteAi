@@ -17,6 +17,17 @@ export default {
       });
     };
 
+    // Görsel modellerinin 2048 karakterlik prompt sınırını aşmasını önle.
+    function normalizeImagePrompt(value) {
+      let prompt = String(value || "").replace(/\s+/g, " ").trim();
+      if (prompt.length > 2048) {
+        prompt = prompt.slice(0, 2048);
+        const lastSpace = prompt.lastIndexOf(" ");
+        if (lastSpace > 1800) prompt = prompt.slice(0, lastSpace);
+      }
+      return prompt.trim();
+    }
+
     // Cloudflare günlük kotası dolarsa yalnızca normal görsel üretiminde ücretsiz Pollinations yedeğine geç.
     // Classic uç noktanın sınırı IP başına 45 saniyede bir görseldir.
     async function pollinationsImage(prompt) {
@@ -225,27 +236,49 @@ export default {
 
     // Rate limiting disabled: continue serving API requests without RATE_LIMITER.
 
-        if (url.pathname === "/v1/images/generations") {
-      if (!env.AI) { try { const fallback = await pollinationsImage(String((await request.clone().json()).prompt || "").trim()); return fallback; } catch (error) { return json({ error: "Cloudflare AI ve ücretsiz görsel yedeği kullanılamıyor: " + (error?.message || "bilinmeyen hata") }, 503); } }
+    if (url.pathname === "/v1/images/generations") {
       try {
         const body = await request.json();
-        const prompt = String(body.prompt || "").trim();
+        const prompt = normalizeImagePrompt(body.prompt);
         if (!prompt) return json({ error: "Görsel açıklaması gerekli." }, 400);
+
+        if (!env.AI) {
+          try {
+            return await pollinationsImage(prompt);
+          } catch (error) {
+            return json({
+              error: "Cloudflare AI ve ücretsiz görsel yedeği kullanılamıyor: " +
+                (error?.message || "bilinmeyen hata")
+            }, 503);
+          }
+        }
+
         try {
-          const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 8 });
+          const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
+            prompt,
+            steps: 8
+          });
           if (!result?.image) throw new Error("Görsel modeli boş yanıt döndürdü.");
           return imageResponse(result.image);
         } catch (error) {
-          // Cloudflare görsel modeli kota, geçici servis veya boş yanıt hatası verirse yedek üreticiyi dene.
           try {
             const fallback = await pollinationsImage(prompt);
             return new Response(fallback.body, {
               status: fallback.status,
-              headers: { ...Object.fromEntries(fallback.headers), ...cors, "Cache-Control": "no-store", "X-Image-Provider": "Pollinations-Fallback" }
+              headers: {
+                ...Object.fromEntries(fallback.headers),
+                ...cors,
+                "Cache-Control": "no-store",
+                "X-Image-Provider": "Pollinations-Fallback"
+              }
             });
           } catch (fallbackError) {
-            throw new Error("Cloudflare görsel modeli başarısız: " + (error?.message || "bilinmeyen hata") +
-              " | Ücretsiz yedek servis de başarısız: " + (fallbackError?.message || "bilinmeyen hata"));
+            throw new Error(
+              "Cloudflare görsel modeli başarısız: " +
+              (error?.message || "bilinmeyen hata") +
+              " | Ücretsiz yedek servis de başarısız: " +
+              (fallbackError?.message || "bilinmeyen hata")
+            );
           }
         }
       } catch (error) {
