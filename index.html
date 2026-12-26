@@ -839,7 +839,12 @@ const visualSubject=/\b(biber|domates|patates|kedi|köpek|ejderha|karakter|robot
 const visualVerb=/(yap|yap\\w*|çiz|ciz|resmet|oluştur|olustur|üret|uret|göster|tasarla|hazırla)/i.test(lowerText);
 const explicitPictureRequest=hasImageWord && (hasCreateWord || /\b(bana|bir tane|resmini|fotoğrafını)\b/i.test(lowerText));
 const equationAsImage=/(?:^|\s)\d+\s*[x×*+]\s*\d+\s*=\s*[-+]?\d+/.test(lowerText) && /\b(yap|çiz|resmet|oluştur|üret|göster|tasarla)\b/i.test(lowerText);
-const lexicalVisualRequest=!fileCreationRequest && (equationAsImage || (explicitPictureRequest && !/\b(anlat|açıkla|nedir|nasıl|faydası|tarihi)\b/i.test(lowerText)) ||
+// Kullanıcı bir görsel tarifini alıntılayıp "kısalt/düzelt/çevir" diyorsa,
+ // alıntının içindeki "görsel oluştur" ifadeleri üretim komutu sayılmamalı.
+const unquotedRequestText=lowerText.replace(/["“][\s\S]*?["”]/g,' ');
+const textTransformationRequest=/\b(kısalt|kısaltır|özetle|özetle\w*|düzelt|düzelt\w*|çevir|çevir\w*|yeniden yaz|başka türlü yaz|sadeleştir|sadeleştir\w*|açıkla|anlat|anlamını söyle|metne dönüştür|yazımını düzelt)\b/i.test(unquotedRequestText)
+  || /\b(bunu|şunu|metni|açıklamayı|promptu|yazıyı)\b.{0,45}\b(kısalt|özetle|düzelt|çevir|sadeleştir|yeniden yaz)\b/i.test(unquotedRequestText);
+const lexicalVisualRequest=!fileCreationRequest && !textTransformationRequest && (equationAsImage || (explicitPictureRequest && !/\b(anlat|açıkla|nedir|nasıl|faydası|tarihi)\b/i.test(lowerText)) ||
   (hasVisualStyle && (visualSubject || visualVerb) && hasCreateWord) ||
   (visualSubject && visualVerb && !/\b(anlat|açıkla|hesapla|çöz|nedir|nasıl)\b/i.test(lowerText)));
 const aiVisualRequest=false; // Normal sohbet mesajlarını ikinci bir yapay zekâ sınıflandırıcısına gönderip yanlışlıkla görsel isteğine çevirmiyoruz.
