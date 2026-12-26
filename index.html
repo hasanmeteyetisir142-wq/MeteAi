@@ -842,18 +842,20 @@ const equationAsImage=/(?:^|\s)\d+\s*[x×*+]\s*\d+\s*=\s*[-+]?\d+/.test(lowerTex
 const lexicalVisualRequest=!fileCreationRequest && (equationAsImage || (explicitPictureRequest && !/\b(anlat|açıkla|nedir|nasıl|faydası|tarihi)\b/i.test(lowerText)) ||
   (hasVisualStyle && (visualSubject || visualVerb) && hasCreateWord) ||
   (visualSubject && visualVerb && !/\b(anlat|açıkla|hesapla|çöz|nedir|nasıl)\b/i.test(lowerText)));
-const aiVisualRequest=(!fileCreationRequest && !lexicalVisualRequest) ? await detectImageIntent(correctedIntentText+(imageAttachment?" [An image is attached; user may be asking to edit it.]":"")) : false;
+const aiVisualRequest=false; // Normal sohbet mesajlarını ikinci bir yapay zekâ sınıflandırıcısına gönderip yanlışlıkla görsel isteğine çevirmiyoruz.
 const hasPreviousImage=!!getPreviousImage(c.id);
 // Ekleme/değiştirme ifadelerini önceki görsel kaydı olmasa bile görsel isteği say.
-const explicitEditIntent=/\b(buna|bunu|şuna|şunu|önceki|mevcut|bu\s+(?:görsele|resme|fotoğrafa))\b.{0,140}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText)
-  || /\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText);
+const explicitEditIntent=(
+  /\b(?:bu\s+)?(?:görseli|görsele|resmi|resme|fotoğrafı|fotoğrafa|portreyi|çizimi)\b.{0,100}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText)
+  || (hasPreviousImage && /\b(buna|bunu|şuna|şunu|önceki|mevcut)\b.{0,100}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText))
+);
 const attachmentEditIntent=!!imageAttachment && (
   (/\b(bunu|şunu|bu\s+(?:görseli|resmi|fotoğrafı))\b/i.test(correctedIntentText) && /\b(yap|yap\w*|et|hale\s+getir|düzenle|güzelleştir|iyileştir|canlandır|renklendir)\b/i.test(correctedIntentText)) ||
   /ilgi\s*çekici|güzelleştir|daha\s+güzel|daha\s+etkileyici|daha\s+profesyonel|kaliteli\s+hale\s+getir/i.test(correctedIntentText)
 );
 const followupImageEdit=explicitEditIntent || (hasPreviousImage && (
-  /\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText) ||
-  /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text)
+  /\b(?:buna|bunu|şuna|şunu|önceki|mevcut|görsel|resim|fotoğraf|portre|çizim)\b.{0,100}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText)
+  || /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text)
   || /\b(yesin|yemiş olsun|ağzında olsun|yüzen olsun|yüzüyor olsun|uçan değil|yüzen değil|dalga ekle|üst bakış|daha yakından|biraz uzaktan)\b/i.test(correctedIntentText)
 ));
 const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || attachmentEditIntent || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(correctedIntentText));
