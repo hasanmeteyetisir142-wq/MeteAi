@@ -17,15 +17,9 @@ export default {
       });
     };
 
-    // Görsel modellerinin 2048 karakterlik prompt sınırını aşmasını önle.
+    // Promptu sessizce kesme: son kısımdaki kullanıcı ayrıntıları kaybolabilir.
     function normalizeImagePrompt(value) {
-      let prompt = String(value || "").replace(/\s+/g, " ").trim();
-      if (prompt.length > 2048) {
-        prompt = prompt.slice(0, 2048);
-        const lastSpace = prompt.lastIndexOf(" ");
-        if (lastSpace > 1800) prompt = prompt.slice(0, lastSpace);
-      }
-      return prompt.trim();
+      return String(value || "").replace(/\s+/g, " ").trim();
     }
 
     // Cloudflare günlük kotası dolarsa yalnızca normal görsel üretiminde ücretsiz Pollinations yedeğine geç.
@@ -241,6 +235,9 @@ export default {
         const body = await request.json();
         const prompt = normalizeImagePrompt(body.prompt);
         if (!prompt) return json({ error: "Görsel açıklaması gerekli." }, 400);
+        if (prompt.length > 2048) {
+          return json({ error: "Görsel açıklaması 2048 karakteri aşıyor. MeteAI önemli ayrıntıları silmemek için promptu otomatik kesmedi. Lütfen aynı ayrıntıları koruyan daha kısa bir açıklama kullan." }, 413);
+        }
 
         if (!env.AI) {
           try {
@@ -261,6 +258,10 @@ export default {
           if (!result?.image) throw new Error("Görsel modeli boş yanıt döndürdü.");
           return imageResponse(result.image);
         } catch (error) {
+          const cloudflareMessage = String(error?.message || "bilinmeyen hata");
+          if (/8007|NSFW|Input prompt contains/i.test(cloudflareMessage)) {
+            return json({ error: "Cloudflare güvenlik filtresi bu görsel açıklamasını reddetti (8007). Güvenlik filtresini aşmadan, reddedilen ifadeyi daha nötr ve güvenli biçimde yeniden yazıp tekrar dene." }, 400);
+          }
           try {
             const fallback = await pollinationsImage(prompt);
             return new Response(fallback.body, {
