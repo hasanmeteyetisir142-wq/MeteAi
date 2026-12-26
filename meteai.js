@@ -1,9 +1,19 @@
 export default {
   async fetch(request, env) {
+    const requestOrigin = request.headers.get("Origin") || "";
+    let allowedOrigin = "https://meteai.vercel.app";
+    try {
+      const originUrl = new URL(requestOrigin);
+      const isMainSite = originUrl.origin === "https://meteai.vercel.app";
+      const isMeteAIPreview = originUrl.protocol === "https:" &&
+        /^meteai-[a-z0-9-]+-acme-ce8\\.vercel\\.app$/i.test(originUrl.hostname);
+      if (isMainSite || isMeteAIPreview) allowedOrigin = originUrl.origin;
+    } catch (_) {}
     const cors = {
-      "Access-Control-Allow-Origin": "https://meteai.vercel.app",
+      "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-MeteAI-Test-Token"
+      "Access-Control-Allow-Headers": "Content-Type, X-MeteAI-Test-Token",
+      "Vary": "Origin"
     };
     const json = (data, status = 200) => new Response(JSON.stringify(data), {
       status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }
