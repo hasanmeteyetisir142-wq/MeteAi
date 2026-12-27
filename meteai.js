@@ -6,7 +6,7 @@ export default {
       const originUrl = new URL(requestOrigin);
       const isMainSite = originUrl.origin === "https://meteai.vercel.app";
       const isMeteAIPreview = originUrl.protocol === "https:" &&
-        /^meteai-[a-z0-9-]+-acme-ce8\\.vercel\\.app$/i.test(originUrl.hostname);
+        /^meteai-[a-z0-9-]+-acme-ce8\.vercel\.app$/i.test(originUrl.hostname);
       if (isMainSite || isMeteAIPreview) allowedOrigin = originUrl.origin;
     } catch (_) {}
     const cors = {
