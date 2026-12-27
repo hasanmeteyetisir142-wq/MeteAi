@@ -171,7 +171,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
-      return json({ name: "MeteAI API", status: "online", chat_worker_build: "2026-12-22-chat-diagnostic-1", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI || env.MAGIC_HOUR_API_KEY) });
+      return json({ name: "MeteAI API", status: "online", chat_worker_build: "2026-12-27-provider-fallback-2", image_generation: Boolean(env.AI), image_editing: Boolean(env.AI || env.MAGIC_HOUR_API_KEY) });
     }
     
 
@@ -567,46 +567,56 @@ export default {
         let finalStatus = 502;
 
         for (const model of models) {
-          const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              "Authorization": "Bearer " + env.GROQ_API_KEY,
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              model,
-              messages,
-              // Qwen OTPM ve 120B TPM limitlerine gore model bazli cikti siniri.
-              max_completion_tokens: model.includes("qwen") ? 850 : model.includes("120b") ? 450 : 1200,
-              reasoning_effort: "low",
-              stream: false
-            })
-          });
-
-          const responseText = await upstream.text();
-          if (upstream.ok) {
-            return new Response(responseText, {
-              status: upstream.status,
+          try {
+            const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
               headers: {
-                ...cors,
-                "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8"
-              }
+                "Authorization": "Bearer " + env.GROQ_API_KEY,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                model,
+                messages,
+                max_completion_tokens: model.includes("qwen") ? 850 : model.includes("120b") ? 450 : 1200,
+                reasoning_effort: "low",
+                stream: false
+              }),
+              signal: AbortSignal.timeout(45000)
             });
+
+            const responseText = await upstream.text();
+            if (upstream.ok) {
+              return new Response(responseText, {
+                status: upstream.status,
+                headers: {
+                  ...cors,
+                  "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8"
+                }
+              });
+            }
+
+            finalStatus = upstream.status;
+            attempts.push({
+              model,
+              status: upstream.status,
+              requestId: upstream.headers.get("x-request-id") || upstream.headers.get("x-groq-request-id") || "yok",
+              detail: responseText.slice(0, 1200) || "Groq hata gövdesi boş döndü.",
+              statusText: upstream.statusText || "",
+              contentType: upstream.headers.get("content-type") || "yok",
+              contentLength: upstream.headers.get("content-length") || "yok",
+              groqRegion: upstream.headers.get("x-groq-region") || "yok"
+            });
+
+            if (![400, 404, 429, 500, 502, 503].includes(upstream.status)) break;
+          } catch (upstreamError) {
+            finalStatus = 502;
+            attempts.push({
+              model,
+              status: 502,
+              detail: "Groq bağlantı hatası: " + String(upstreamError?.message || upstreamError).slice(0, 800)
+            });
+            // Bir modelin bağlantısı koptuysa sıradaki modeli ve aşağıdaki yedek sağlayıcıyı dene.
           }
-
-          finalStatus = upstream.status;
-          attempts.push({
-            model,
-            status: upstream.status,
-            requestId: upstream.headers.get("x-request-id") || upstream.headers.get("x-groq-request-id") || "yok",
-            detail: responseText.slice(0, 1200) || "Groq hata gövdesi boş döndü.",
-            statusText: upstream.statusText || "",
-            contentType: upstream.headers.get("content-type") || "yok",
-            contentLength: upstream.headers.get("content-length") || "yok",
-            groqRegion: upstream.headers.get("x-groq-region") || "yok"
-          });
-
-          if (![400, 404, 429, 500, 502, 503].includes(upstream.status)) break;
         }
 
         // Groq kotası veya servis hatası verirse Cloudflare Workers AI'yi dene.
