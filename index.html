@@ -698,7 +698,24 @@ function add(role,content,messageIndex){
  const actions=document.createElement('div');actions.className='msg-actions';
  const addAction=(label,title,onClick,extra='')=>{const btn=document.createElement('button');btn.type='button';btn.className='msg-action '+extra;btn.textContent=label;btn.title=title;btn.onclick=onClick;actions.append(btn);return btn};
  const copy=addAction('⧉ Kopyala','Mesajı kopyala',async()=>{try{const liveText=b.innerText||b.textContent||content;await navigator.clipboard.writeText(liveText.trim());copy.textContent='✓ Kopyalandı';setTimeout(()=>copy.textContent='⧉ Kopyala',1400)}catch(_){copy.textContent='Kopyalanamadı'}});
- if(role==='assistant')addAction('🔊 Sesli oku','Yanıtı seslendir',()=>{if(!('speechSynthesis' in window)){alert('Bu tarayıcı sesli okumayı desteklemiyor.');return}const spoken=b.cloneNode(true);spoken.querySelectorAll('button,a').forEach(x=>x.remove());const liveText=(spoken.innerText||spoken.textContent||'').trim();if(!liveText||/^MeteAI düşünüyor/.test(liveText)){alert('Yanıt hazır olduğunda sesli okuyabilirim.');return}speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(liveText);utterance.lang='tr-TR';speechSynthesis.speak(utterance)});
+  if(role==='assistant'){
+   const readButton=addAction('🔊 Sesli oku','Yanıtı seslendir veya okumayı durdur',()=>{
+    if(!('speechSynthesis' in window)){alert('Bu tarayıcı sesli okumayı desteklemiyor.');return}
+    if(readButton.dataset.reading==='1'){
+     speechSynthesis.cancel();readButton.dataset.reading='0';readButton.textContent='🔊 Sesli oku';return
+    }
+    const spoken=b.cloneNode(true);spoken.querySelectorAll('button,a').forEach(x=>x.remove());
+    const liveText=(spoken.innerText||spoken.textContent||'').trim();
+    if(!liveText||/^MeteAI düşünüyor/.test(liveText)){alert('Yanıt hazır olduğunda sesli okuyabilirim.');return}
+    speechSynthesis.cancel();
+    document.querySelectorAll('.msg-action[data-reading="1"]').forEach(x=>{x.dataset.reading='0';x.textContent='🔊 Sesli oku'});
+    const utterance=new SpeechSynthesisUtterance(liveText);utterance.lang='tr-TR';
+    readButton.dataset.reading='1';readButton.textContent='⏹ Durdur';
+    const reset=()=>{readButton.dataset.reading='0';readButton.textContent='🔊 Sesli oku'};
+    utterance.onend=reset;utterance.onerror=reset;
+    speechSynthesis.speak(utterance);
+   });
+  }
  if(role==='assistant'){
   addAction('👍','Bu yanıt faydalı',()=>{const c=current();if(c){c.lastFeedback='positive';persist()}});
   addAction('✎ Düzelt','Yanlışı düzelt ve izin verirsen gelecekte kullan',async()=>{
