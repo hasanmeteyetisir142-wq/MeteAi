@@ -46,7 +46,7 @@
 <aside class="side" id="side"><div class="brand">Mete<span>AI</span></div><button class="new" id="privateChat" style="background:#17243a;border-color:#536b9d">◉ Yeni gizli sohbet oluştur</button><button class="new" id="newChat">＋ Yeni sohbet</button><div class="hint">SOHBETLER</div><div class="history" id="history"></div><button type="button" id="trashToggle">🗑 Çöp kutusu</button><div class="history" id="trashPanel" hidden></div><div class="sidebottom"><div class="hint">MeteAI • HasanKod tarafından geliştirildi</div><div class="hint" style="margin-top:10px">🔒 API anahtarları sunucuda korunur</div></div></aside>
 <main class="main"><header class="top"><div><button class="mobile" id="mobileNew" aria-label="Sohbet menüsünü aç" aria-expanded="false">☰</button> <b>MeteAI</b></div><div class="top-actions"><div class="status">● MeteAI hazır · HasanKod</div><button type="button" id="feedbackBtn">✉ Geri bildirim</button><button type="button" id="accountBtn">Giriş / Kayıt</button></div></header>
 <section class="chat" id="chat"><div class="welcome" id="welcome"><h1 id="welcomeTitle">Merhaba, ben <span style="color:var(--accent)">MeteAI</span>.</h1><p id="welcomeSubtitle">Bugün ne üzerinde birlikte çalışalım?</p></div><div class="messages" id="messages"></div></section>
-<div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Ekler ve araçlar">📎</button><div class="attach-menu" id="attachMenu" hidden><button type="button" id="filePickBtn">📎 Dosya veya görsel ekle</button><button type="button" id="voiceBtn">🎙 Sesle yaz</button><button type="button" id="shortBtn">Kısa yanıt modu</button><button type="button" id="memoryBtn">🧠 Tercihlerim</button><button type="button" id="exportBtn">⬇ Sohbeti TXT indir</button></div><input id="fileInput" type="file" accept="image/*,application/pdf,.pdf,.docx,.xlsx,.xls,.pptx,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button><button class="stop" id="stop" type="button" hidden>■ Durdur</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
+<div class="composer-wrap"><div id="attachmentList" style="max-width:800px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap"></div><form class="composer" id="form"><button type="button" id="attachBtn" title="Ekler ve araçlar">📎</button><div class="attach-menu" id="attachMenu" hidden><button type="button" id="filePickBtn">📎 Dosya veya görsel ekle</button><button type="button" id="voiceDictationBtn">🎙 Bas-konuş · yazıya aktar</button><button type="button" id="voiceBtn">🔊 Sesli sohbet</button><button type="button" id="shortBtn">Kısa yanıt modu</button><button type="button" id="memoryBtn">🧠 Tercihlerim</button><button type="button" id="exportBtn">⬇ Sohbeti TXT indir</button></div><input id="fileInput" type="file" accept="image/*,application/pdf,.pdf,.docx,.xlsx,.xls,.pptx,.js,.jsx,.ts,.tsx,.py,.html,.css,.json,.txt,.md,.java,.c,.cpp,.cs,.php,.sql,.xml,.yml,.yaml,.sh,.go,.rs,.swift,.kt" multiple hidden><textarea id="prompt" placeholder="MeteAI'ye mesaj yaz..." rows="1"></textarea><button class="send" id="send" type="submit">Gönder</button><button class="stop" id="stop" type="button" hidden>■ Durdur</button></form><div class="foot">MeteAI yanıtları yapay zekâ tarafından oluşturulur. Önemli bilgileri doğrulayın.</div></div></main></div>
 
 
 <div class="modal" id="accountModal" aria-hidden="true"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="accountTitle"><button type="button" class="close secondary" data-close="accountModal">✕</button><h2 id="accountTitle">MeteAI hesabı</h2><p class="muted">Hesap açmak isteğe bağlıdır. Misafir olarak da devam edebilirsin.</p>
@@ -723,7 +723,7 @@ $('#mobileNew').onclick=()=>{const side=document.querySelector('.side');const op
 $('#chat').addEventListener('click',()=>{if(window.innerWidth<=700){document.querySelector('.side').classList.remove('mobile-open');$('#mobileNew').setAttribute('aria-expanded','false')}});
 let adminAuthStage=0, adminChallengeToken='';
  $('#stop').onclick=()=>{if(!busy)return;stopRequested=true;activeController?.abort();if(activeWaiting)activeWaiting.textContent='Durdurma isteği gönderildi…';$('#stop').disabled=true};
-$('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const text=$('#prompt').value.trim();if(!text&&!pendingAttachments.length)return;
+$('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;if(voiceConversationActive)pauseVoiceRecognitionForResponse();const text=$('#prompt').value.trim();if(!text&&!pendingAttachments.length)return;
 if(pendingAttachments.length===0 && (adminAuthStage>0 || /^\d{9}$/.test(text))){
   const stage=adminAuthStage||1;
   try{
@@ -857,6 +857,8 @@ const lexicalVisualRequest=!fileCreationRequest && !textTransformationRequest &&
   (visualSubject && visualVerb && !/\b(anlat|açıkla|hesapla|çöz|nedir|nasıl)\b/i.test(lowerText)));
 const aiVisualRequest=false; // Normal sohbet mesajlarını ikinci bir yapay zekâ sınıflandırıcısına gönderip yanlışlıkla görsel isteğine çevirmiyoruz.
 const hasPreviousImage=!!getPreviousImage(c.id);
+// Mevcut görseli kısa bir olumlu ifadeyle onaylamak yeni üretim/düzenleme komutu değildir.
+const imageApproval=hasPreviousImage && /^(?:(?:bu|bunu|çok|cok|gayet)\\s+)*(?:iyi|güzel|guzel|harika|mükemmel|mukemmel|süper|super|beğendim|begendim|tamam|oldu|aynen|evet|teşekkürler|tesekkurler)(?:\\s+(?:olmuş|olmus|bence))?[.!?]*$/iu.test(lowerText);
 // Ekleme/değiştirme ifadelerini önceki görsel kaydı olmasa bile görsel isteği say.
 const explicitEditIntent=(
   /\b(?:bu\s+)?(?:görseli|görsele|resmi|resme|fotoğrafı|fotoğrafa|portreyi|çizimi)\b.{0,100}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText)
@@ -871,7 +873,7 @@ const followupImageEdit=explicitEditIntent || (hasPreviousImage && (
   || /^\s*(?:(?:biraz|azıcık)\s+)?(?:daha\s+|biraz\s+)?[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,30}(?:\s+[\p{L}ıİğĞüÜşŞöÖçÇ-]{2,20}){0,2}[.!?]*\s*$/iu.test(text) && /daha|biraz|azıcık|resmi|sevimli|gerçekçi|komik|renkli|sade|şık|karanlık|aydınlık/i.test(text)
   || /\b(yesin|yemiş olsun|ağzında olsun|yüzen olsun|yüzüyor olsun|uçan değil|yüzen değil|dalga ekle|üst bakış|daha yakından|biraz uzaktan)\b/i.test(correctedIntentText)
 ));
-const isVisualRequest=lexicalVisualRequest || aiVisualRequest || followupImageEdit || attachmentEditIntent || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(correctedIntentText));
+const isVisualRequest=!imageApproval && (lexicalVisualRequest || aiVisualRequest || followupImageEdit || attachmentEditIntent || (!!imageAttachment && /düzenle|değiştir|ekle|çıkar|sil|renklendir|giydir|şapka|bıyık|sakal/i.test(correctedIntentText)));
 if(isVisualRequest){
   // Ekli görsel için "bunu daha ilgi çekici yap" gibi genel düzenleme istekleri
   // yeterince açıktır; kullanıcıyı gereksiz yere nesneyi tekrar tarif etmeye zorlama.
@@ -952,47 +954,97 @@ $('#memoryBtn').onclick=async()=>{
  try{const result=await saveAccountMemory(value);alert(result.synced?'Tercihlerin hesabına kaydedildi; sonraki sohbetlerde kullanılacak.':'Tercihlerin bu cihazda saklandı; hesabına giriş yaparsan eşitlenebilir.');}
  catch(error){alert('Tercihler kaydedilemedi: '+(error.message||'Bilinmeyen hata'));}
 };
-// Tarayıcı tabanlı sesle yazma; ses kaydı sunucuya gönderilmez.
-$('#voiceBtn').onclick=()=>{
+// Bas-konuş: kullanıcı başlatır/durdurur; tanınan metin yalnızca yazı alanına eklenir, otomatik gönderilmez.
+let voiceDictationRecognition=null,voiceDictationActive=false,voiceDictationBase='';
+function finishVoiceDictation(){
+ voiceDictationActive=false;
+ if($('#voiceDictationBtn'))$('#voiceDictationBtn').textContent='🎙 Bas-konuş · yazıya aktar';
+ voiceDictationRecognition=null;
+}
+$('#voiceDictationBtn').onclick=()=>{
+ if(voiceDictationActive){try{voiceDictationRecognition?.stop()}catch(_){}return}
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!Recognition){alert('Sesle yazma bu tarayıcıda desteklenmiyor. Chrome veya Edge kullan.');return}
- const recognition=new Recognition();recognition.lang='tr-TR';recognition.interimResults=false;
- $('#voiceBtn').textContent='⏺';recognition.onresult=e=>{$('#prompt').value=(($('#prompt').value+' ') + e.results[0][0].transcript).trim();$('#prompt').focus()};
- recognition.onerror=()=>alert('Ses tanınamadı. Mikrofon iznini kontrol et.');
- recognition.onend=()=>$('#voiceBtn').textContent='🎙';recognition.start();
+ if(!Recognition){alert('Sesle yazma bu tarayıcıda desteklenmiyor. Güncel Chrome veya Edge kullan.');return}
+ try{
+  const recognition=new Recognition();voiceDictationRecognition=recognition;
+  recognition.lang='tr-TR';recognition.interimResults=true;recognition.continuous=false;
+  voiceDictationBase=$('#prompt').value.trim();voiceDictationActive=true;
+  $('#voiceDictationBtn').textContent='⏹ Kaydı bitir';
+  recognition.onresult=e=>{
+   const transcript=Array.from(e.results).map(item=>item[0]?.transcript||'').join(' ').trim();
+   $('#prompt').value=[voiceDictationBase,transcript].filter(Boolean).join(' ').trim();
+   $('#prompt').focus();
+  };
+  recognition.onerror=e=>{
+   if(e.error!=='no-speech'&&e.error!=='aborted')alert('Ses tanınamadı. Mikrofon iznini kontrol et.');
+   finishVoiceDictation();
+  };
+  recognition.onend=()=>{finishVoiceDictation();$('#prompt').focus()};
+  recognition.start();
+ }catch(error){finishVoiceDictation();alert('Mikrofon başlatılamadı. Tarayıcı izinlerini kontrol et.')}
 };
-// İki yönlü sesli sohbet: konuşmayı yazıya çevirir, MeteAI yanıtını seslendirir ve yeniden dinlemeye geçer.
-let voiceConversationActive=false,voiceRecognition=null,voiceRestartTimer=null,voiceLastSpoken='';
-function stopVoiceConversation(){voiceConversationActive=false;clearTimeout(voiceRestartTimer);try{voiceRecognition?.stop()}catch(_){};if('speechSynthesis'in window)speechSynthesis.cancel();$('#voiceBtn').textContent='🎙 Sesli sohbet'}
+
+// İki yönlü sesli sohbet: yanıt hazırlanırken mikrofon kapalı tutulur.
+let voiceConversationActive=false,voiceRecognition=null,voiceRestartTimer=null,voiceLastSpoken='',voiceResponsePending=false,voiceSpeaking=false;
+function pauseVoiceRecognitionForResponse(){
+ voiceResponsePending=true;clearTimeout(voiceRestartTimer);
+ try{voiceRecognition?.stop()}catch(_){}
+}
+function stopVoiceConversation(){
+ voiceConversationActive=false;voiceResponsePending=false;voiceSpeaking=false;
+ clearTimeout(voiceRestartTimer);
+ try{voiceRecognition?.stop()}catch(_){}
+ voiceRecognition=null;
+ if('speechSynthesis'in window)speechSynthesis.cancel();
+ $('#voiceBtn').textContent='🔊 Sesli sohbet';
+}
 function startVoiceRecognition(){
- if(!voiceConversationActive||busy||voiceSpeaking)return;
+ if(!voiceConversationActive||voiceSpeaking||voiceResponsePending)return;
+ if(busy){voiceRestartTimer=setTimeout(startVoiceRecognition,500);return}
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Recognition){alert('Karşılıklı sesli sohbet için Chrome veya Edge mikrofon desteği gerekli.');stopVoiceConversation();return}
  try{
   voiceRecognition=new Recognition();voiceRecognition.lang='tr-TR';voiceRecognition.interimResults=false;voiceRecognition.continuous=false;
-  voiceRecognition.onresult=e=>{const spoken=e.results?.[0]?.[0]?.transcript?.trim();if(!spoken)return;$('#prompt').value=spoken;$('#form').requestSubmit()};
+  voiceRecognition.onresult=e=>{
+   const spoken=e.results?.[0]?.[0]?.transcript?.trim();
+   if(!spoken||!voiceConversationActive)return;
+   pauseVoiceRecognitionForResponse();
+   $('#prompt').value=spoken;$('#form').requestSubmit();
+  };
   voiceRecognition.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted')console.warn('Ses tanıma:',e.error)};
-  voiceRecognition.onend=()=>{if(voiceConversationActive&&!voiceSpeaking)voiceRestartTimer=setTimeout(startVoiceRecognition,700)};
-  voiceRecognition.start();$('#voiceBtn').textContent='⏹ Dinleniyor…';
+  voiceRecognition.onend=()=>{
+   if(voiceConversationActive&&!voiceSpeaking&&!voiceResponsePending){
+    clearTimeout(voiceRestartTimer);voiceRestartTimer=setTimeout(startVoiceRecognition,700);
+   }
+  };
+  voiceRecognition.start();$('#voiceBtn').textContent='⏹ Dinlemeyi durdur';
  }catch(_){voiceRestartTimer=setTimeout(startVoiceRecognition,1200)}
 }
-let voiceSpeaking=false;
 $('#voiceBtn').onclick=()=>{
  if(voiceConversationActive){stopVoiceConversation();return}
- if(!('speechSynthesis'in window)||( !(window.SpeechRecognition||window.webkitSpeechRecognition))){alert('Karşılıklı sesli sohbet için konuşma tanıma ve seslendirme destekleyen güncel Chrome/Edge kullan.');return}
- voiceConversationActive=true;startVoiceRecognition();
+ if(!('speechSynthesis'in window)||!(window.SpeechRecognition||window.webkitSpeechRecognition)){
+  alert('Karşılıklı sesli sohbet için konuşma tanıma ve seslendirme destekleyen güncel Chrome/Edge kullan.');return
+ }
+ voiceConversationActive=true;voiceLastSpoken='';voiceResponsePending=false;startVoiceRecognition();
 };
 const voiceObserver=new MutationObserver(()=>{
- if(!voiceConversationActive)return;
+ if(!voiceConversationActive||voiceSpeaking)return;
  const bubbles=[...document.querySelectorAll('#messages .msg.assistant .bubble')];
  const last=bubbles[bubbles.length-1];if(!last)return;
  const text=(last.innerText||last.textContent||'').replace(/⧉ Kopyala|🔊 Sesli oku|👍|✎ Düzelt|⬇ Görseli indir/g,'').trim();
- if(!text||/^MeteAI düşünüyor/.test(text)||text===voiceLastSpoken)return;
- if(text.length<8)return;
- voiceLastSpoken=text;try{voiceRecognition?.stop()}catch(_){}
- speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(text.slice(0,5000));utterance.lang='tr-TR';utterance.onstart=()=>{voiceSpeaking=true;$('#voiceBtn').textContent='🔊 Konuşuyorum…'};
- utterance.onend=()=>{voiceSpeaking=false;if(voiceConversationActive){$('#voiceBtn').textContent='🎙 Dinleniyor…';voiceRestartTimer=setTimeout(startVoiceRecognition,500)}};
- utterance.onerror=()=>{voiceSpeaking=false;if(voiceConversationActive)voiceRestartTimer=setTimeout(startVoiceRecognition,800)};
+ if(!text||/^MeteAI düşünüyor/.test(text)||text===voiceLastSpoken||text.length<8)return;
+ voiceLastSpoken=text;pauseVoiceRecognitionForResponse();
+ speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(text.slice(0,5000));utterance.lang='tr-TR';
+ voiceSpeaking=true;$('#voiceBtn').textContent='🔊 Konuşuyorum…';
+ utterance.onend=()=>{
+  voiceSpeaking=false;voiceResponsePending=false;
+  if(voiceConversationActive){$('#voiceBtn').textContent='🎙 Yanıt bitti · dinleniyor';clearTimeout(voiceRestartTimer);voiceRestartTimer=setTimeout(startVoiceRecognition,600)}
+ };
+ utterance.onerror=()=>{
+  voiceSpeaking=false;voiceResponsePending=false;
+  if(voiceConversationActive){clearTimeout(voiceRestartTimer);voiceRestartTimer=setTimeout(startVoiceRecognition,900)}
+ };
  speechSynthesis.speak(utterance);
 });
 voiceObserver.observe($('#messages'),{subtree:true,childList:true,characterData:true});
