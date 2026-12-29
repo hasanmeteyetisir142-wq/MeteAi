@@ -858,7 +858,7 @@ const lexicalVisualRequest=!fileCreationRequest && !textTransformationRequest &&
 const aiVisualRequest=false; // Normal sohbet mesajlarını ikinci bir yapay zekâ sınıflandırıcısına gönderip yanlışlıkla görsel isteğine çevirmiyoruz.
 const hasPreviousImage=!!getPreviousImage(c.id);
 // Mevcut görseli kısa bir olumlu ifadeyle onaylamak yeni üretim/düzenleme komutu değildir.
-const imageApproval=hasPreviousImage && /^(?:(?:bu|bunu|çok|cok|gayet)\\s+)*(?:iyi|güzel|guzel|harika|mükemmel|mukemmel|süper|super|beğendim|begendim|tamam|oldu|aynen|evet|teşekkürler|tesekkurler)(?:\\s+(?:olmuş|olmus|bence))?[.!?]*$/iu.test(lowerText);
+const imageApproval=hasPreviousImage && /^(?:(?:bu|bunu|çok|cok|gayet)\s+)*(?:iyi|güzel|guzel|harika|mükemmel|mukemmel|süper|super|beğendim|begendim|tamam|oldu|aynen|evet|teşekkürler|tesekkurler)(?:\s+(?:olmuş|olmus|bence))?[.!?]*$/iu.test(lowerText);
 // Ekleme/değiştirme ifadelerini önceki görsel kaydı olmasa bile görsel isteği say.
 const explicitEditIntent=(
   /\b(?:bu\s+)?(?:görseli|görsele|resmi|resme|fotoğrafı|fotoğrafa|portreyi|çizimi)\b.{0,100}\b(ekle|çıkar|sil|değiştir|düzenle|renklendir|giydir|boya|kaldır|büyüt|küçült)\b/i.test(correctedIntentText)
