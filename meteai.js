@@ -169,7 +169,7 @@ export default {
     
 
     const adminSecrets = [
-      String(env.METEAI_OVERRIDE_PASSWORD || ""),
+      String(env.METEAI_ADMIN_PASSWORD_1 || ""),
       String(env.METEAI_ADMIN_PASSWORD_2 || ""),
       String(env.METEAI_ADMIN_PASSWORD_3 || "")
     ];
